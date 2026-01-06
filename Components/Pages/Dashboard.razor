@@ -1,0 +1,167 @@
+@page "/dashboard"
+@using Reverie.Services
+@using Reverie.ViewModels
+@inject IJournalService JournalService
+@inject AuthService AuthService
+@inject NavigationManager Nav
+
+@if (vm == null)
+{
+    <p>Loading stats...</p>
+}
+else
+{
+    <div class="mb-5">
+        <p class="text-sub mb-1">@DateTime.Now.ToString("dddd, MMMM d, yyyy")</p>
+        <h1 class="display-6 fw-bold mb-2">Good morning, @AuthService.CurrentUser?.Username ✨</h1>
+        <p class="text-sub">How are you feeling today? Ready to capture your thoughts?</p>
+    </div>
+
+    <!-- Stats Row -->
+    <div class="row g-4 mb-5">
+        <div class="col-md-3">
+            <div class="card-custom stat-card">
+                <div>
+                     <div class="stat-icon bg-info-subtle text-info"><i class="bi bi-fire"></i></div>
+                    <div class="stat-label">Streak</div>
+                    <div class="stat-value">@vm.CurrentStreak <span class="fs-6 text-muted fw-normal">Days</span></div>
+                </div>
+                <div class="mt-3 text-sub small">Keep it going! 🔥</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card-custom stat-card">
+                <div>
+                    <div class="stat-icon bg-primary-subtle text-primary"><i class="bi bi-book"></i></div>
+                    <div class="stat-label">Entries</div>
+                    <div class="stat-value">@vm.TotalEntries</div>
+                </div>
+                <div class="mt-3 text-sub small">Total entries</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card-custom stat-card">
+                <div>
+                     <div class="stat-icon bg-success-subtle text-success"><i class="bi bi-graph-up-arrow"></i></div>
+                    <div class="stat-label">Words</div>
+                    <div class="stat-value">@((vm.TotalWords / 1000.0).ToString("0.0"))k</div>
+                </div>
+                <div class="mt-3 text-sub small">Total words written</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card-custom stat-card">
+                <div>
+                    <div class="stat-icon bg-secondary-subtle text-secondary"><i class="bi bi-calendar-check"></i></div>
+                    <div class="stat-label">Active</div>
+                    <div class="stat-value">@vm.ActiveDays</div>
+                </div>
+                <div class="mt-3 text-sub small">Days journaling</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Charts & Entries -->
+    <div class="row g-4 mb-4">
+        <!-- Mood Overview -->
+        <div class="col-lg-5">
+            <div class="card-custom p-4 h-100">
+                <h5 class="fw-bold mb-1">Mood Overview</h5>
+                <p class="text-sub small mb-4">All time distribution</p>
+                
+                @if(vm.MoodDistribution.Any())
+                {
+                    var maxCount = vm.MoodDistribution.Max(x => x.Value);
+                    foreach(var mood in vm.MoodDistribution.OrderByDescending(x => x.Value))
+                    {
+                        <div class="mood-row">
+                            <div class="mood-icon">
+                                @if(mood.Key == "Happy") { <span>😊</span> }
+                                else if(mood.Key == "Calm") { <span>☁️</span> }
+                                else if(mood.Key == "Energetic") { <span>⚡</span> }
+                                else if(mood.Key == "Sad") { <span>🌧️</span> }
+                                else { <span>😐</span> }
+                            </div>
+                            <div class="mood-name">@mood.Key</div>
+                            <div class="progress-container">
+                                @{
+                                    var width = (double)mood.Value / maxCount * 100;
+                                    var colorClass = "bg-warning"; 
+                                    if(mood.Key == "Calm") colorClass = "bg-info";
+                                    if(mood.Key == "Sad") colorClass = "bg-secondary";
+                                    if(mood.Key == "Energetic") colorClass = "bg-danger";
+                                }
+                                <div class="progress-bar-custom @colorClass" style="width: @width%"></div>
+                            </div>
+                            <div class="mood-count">@mood.Value</div>
+                        </div>
+                    }
+                }
+                else
+                {
+                   <div class="text-center text-muted py-5">No mood data yet</div>
+                }
+            </div>
+        </div>
+
+        <!-- Recent Entries -->
+        <div class="col-lg-7">
+            <div class="card-custom p-4 h-100">
+                 <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h5 class="fw-bold mb-0">Recent Entries</h5>
+                    <a href="entries" class="text-decoration-none text-muted small">View All</a>
+                </div>
+                
+                @if(vm.RecentEntries.Any())
+                {
+                    <div class="d-flex flex-column gap-3">
+                        @foreach(var entry in vm.RecentEntries)
+                        {
+                            <div class="p-3 bg-light rounded-3 border">
+                                <div class="d-flex justify-content-between">
+                                    <h6 class="fw-bold mb-1">@(string.IsNullOrEmpty(entry.Title) ? "Untitled Entry" : entry.Title)</h6>
+                                    <span class="small text-muted">@entry.EntryDate.ToShortDateString()</span>
+                                </div>
+                                <p class="small text-muted mb-2 text-truncate">@(new string((entry.ContentMarkdown ?? "").Take(80).ToArray()))...</p>
+                                @if(entry.Moods.Any())
+                                {
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill">
+                                        @entry.Moods.First().Mood?.Name
+                                    </span>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+                 else
+                {
+                   <div class="text-center text-muted py-5">No entries yet</div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- CTA -->
+    <div class="card-custom bg-primary-subtle border-primary-subtle p-4 d-flex justify-content-between align-items-center">
+        <div>
+            <h5 class="fw-bold text-primary mb-1">Ready to write?</h5>
+            <p class="text-primary mb-0 small opacity-75">Capture today's thoughts and feelings</p>
+        </div>
+        <a href="entry/new" class="btn btn-primary">Start New Entry</a>
+    </div>
+}
+
+@code {
+    private DashboardViewModel? vm;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthService.CurrentUser == null)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        vm = await JournalService.GetDashboardStatsAsync(AuthService.CurrentUser.Id);
+    }
+}

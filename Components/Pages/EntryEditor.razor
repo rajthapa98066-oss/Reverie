@@ -1,0 +1,242 @@
+@page "/entry/new"
+@page "/entry/edit/{Id:int}"
+@using Reverie.Services
+@using Reverie.Models
+@inject IJournalService JournalService
+@inject AuthService AuthService
+@inject NavigationManager Nav
+
+<div class="row justify-content-center pb-5">
+    <div class="col-md-8">
+        
+        <!-- Header -->
+        <div class="mb-4">
+            <div class="text-muted small">@DateTime.Now.ToString("dddd, MMMM d, yyyy")</div>
+            <h2 class="fw-bold text-main">@(Id == null ? "New Journal Entry" : "Edit Entry")</h2>
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="d-flex justify-content-center py-5">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+            </div>
+        }
+        else
+        {
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger mb-3">@errorMessage</div>
+            }
+
+            <!-- Title -->
+            <div class="mb-4">
+                <label class="form-label fw-bold small text-muted text-uppercase mb-1">Entry Title</label>
+                <input @bind="model.Title" class="entry-title-input" placeholder="Give your entry a title..." />
+            </div>
+
+            <!-- Content Editor -->
+            <div class="mb-4">
+                 <div class="editor-container shadow-sm">
+                     <div class="editor-toolbar">
+                         <i class="bi bi-type-bold"></i>
+                         <i class="bi bi-type-italic"></i>
+                         <i class="bi bi-type-underline"></i>
+                         <span class="border-end mx-1"></span>
+                         <i class="bi bi-list-ul"></i>
+                         <i class="bi bi-list-ol"></i>
+                         <span class="border-end mx-1"></span>
+                         <i class="bi bi-link-45deg"></i>
+                         <i class="bi bi-image"></i>
+                     </div>
+                     <textarea @bind="model.ContentMarkdown" class="editor-textarea" placeholder="Start writing your thoughts..."></textarea>
+                 </div>
+            </div>
+
+            <!-- Moods Card -->
+            <div class="card-custom p-4 mb-3 shadow-sm">
+                <h5 class="fw-bold mb-3">How are you feeling?</h5>
+                
+                <div class="mb-3">
+                    <label class="small text-muted mb-2 d-block">Primary Mood</label>
+                    <div class="chip-container">
+                        @foreach (var m in moods)
+                        {
+                            <div class="chip-btn @(selectedPrimaryMood == m.Id ? "active" : "")" 
+                                 @onclick="() => selectedPrimaryMood = m.Id">
+                                @GetMoodIcon(m.Name) @m.Name
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div>
+                    <label class="small text-muted mb-2 d-block">Secondary Mood (Optional, Max 2)</label>
+                    <div class="chip-container">
+                        @foreach (var m in moods)
+                        {
+                            var isSelected = selectedSecondaryMoods.Contains(m.Id);
+                            <div class="chip-btn @(isSelected ? "active" : "")" 
+                                 @onclick="() => ToggleSecondaryMood(m.Id)">
+                                @GetMoodIcon(m.Name) @m.Name
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tags Card -->
+            <div class="card-custom p-4 mb-4 shadow-sm">
+                 <h5 class="fw-bold mb-3">Tags</h5>
+                 <div class="chip-container">
+                     @foreach(var tag in tags)
+                    {
+                        var isChecked = selectedTags.Contains(tag.Id);
+                        <div class="chip-btn chip-sm @(isChecked ? "active" : "")" 
+                             @onclick="() => ToggleTag(tag.Id)">
+                            #@tag.Name
+                        </div>
+                    }
+                     <div class="chip-btn chip-sm text-muted border-dashed">+ Add custom tag</div>
+                 </div>
+            </div>
+
+            <!-- Footer Actions -->
+            <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
+                <button class="btn btn-link text-muted text-decoration-none ps-0">Save as Draft</button>
+                <div class="d-flex gap-2">
+                    <a href="entries" class="btn btn-light border">Cancel</a>
+                    <button class="btn btn-primary px-4" @onclick="SaveEntry">Save Entry</button>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private JournalEntry model = new();
+    private List<Mood> moods = new();
+    private List<Tag> tags = new();
+    
+    private int selectedPrimaryMood = 0;
+    private List<int> selectedSecondaryMoods = new();
+    private HashSet<int> selectedTags = new();
+    
+    private bool isLoading = true;
+    private string errorMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthService.CurrentUser == null)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        moods = await JournalService.GetMoodsAsync();
+        tags = await JournalService.GetTagsAsync();
+
+        if (Id.HasValue)
+        {
+            var entry = await JournalService.GetEntryAsync(Id.Value, AuthService.CurrentUser.Id);
+            if (entry != null)
+            {
+                model = entry;
+                selectedPrimaryMood = entry.Moods.FirstOrDefault(m => m.Type == MoodType.Primary)?.MoodId ?? 0;
+                selectedSecondaryMoods = entry.Moods.Where(m => m.Type == MoodType.Secondary).Select(m => m.MoodId).ToList();
+                selectedTags = entry.Tags.Select(t => t.TagId).ToHashSet();
+            }
+        }
+        else
+        {
+             var existingEntry = await JournalService.GetEntryForTodayAsync(AuthService.CurrentUser.Id);
+             if (existingEntry != null)
+             {
+                 bool confirm = await Application.Current!.MainPage!.DisplayAlert(
+                     "Entry Exists", 
+                     "You already have a journal entry for today. Would you like to edit it?", 
+                     "Yes, Edit It", 
+                     "No, Cancel");
+                 
+                 if (confirm)
+                 {
+                     Nav.NavigateTo($"/entry/edit/{existingEntry.Id}");
+                     return;
+                 }
+                 else
+                 {
+                     Nav.NavigateTo("/dashboard");
+                     return;
+                 }
+             }
+        }
+        isLoading = false;
+    }
+
+    private void ToggleSecondaryMood(int id)
+    {
+        if (selectedSecondaryMoods.Contains(id))
+        {
+            selectedSecondaryMoods.Remove(id);
+        }
+        else
+        {
+            if (selectedSecondaryMoods.Count < 2)
+            {
+                selectedSecondaryMoods.Add(id);
+            }
+        }
+    }
+
+    private void ToggleTag(int id)
+    {
+        if (selectedTags.Contains(id)) selectedTags.Remove(id);
+        else selectedTags.Add(id);
+    }
+
+    private string GetMoodIcon(string name)
+    {
+        return name switch
+        {
+            "Happy" => "😊",
+            "Excited" => "🤩",
+            "Relaxed" => "😌",
+            "Calm" => "☁️",
+            "Thoughtful" => "🤔",
+            "Sad" => "🌧️",
+            "Angry" => "😠",
+            "Stressed" => "😰",
+            "Energetic" => "⚡",
+            _ => "😐"
+        };
+    }
+
+    private async Task SaveEntry()
+    {
+        if (selectedPrimaryMood == 0)
+        {
+            errorMessage = "Primary mood is required.";
+            return;
+        }
+        
+        try 
+        {
+            if (model.Id == 0)
+            {
+               await JournalService.CreateEntryAsync(model, selectedPrimaryMood, selectedSecondaryMoods.ToArray(), selectedTags.ToArray(), AuthService.CurrentUser!.Id);
+            }
+            else
+            {
+               await JournalService.UpdateEntryAsync(model, selectedPrimaryMood, selectedSecondaryMoods.ToArray(), selectedTags.ToArray(), AuthService.CurrentUser!.Id);
+            }
+            Nav.NavigateTo("/entries");
+        }
+        catch(Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+}

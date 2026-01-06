@@ -1,0 +1,24 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.5.2.0
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reverie", "Reverie.csproj", "{6839F3A4-029E-F331-5645-4BC7F84DAFCD}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{6839F3A4-029E-F331-5645-4BC7F84DAFCD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6839F3A4-029E-F331-5645-4BC7F84DAFCD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6839F3A4-029E-F331-5645-4BC7F84DAFCD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6839F3A4-029E-F331-5645-4BC7F84DAFCD}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {95D84FF6-E2C1-42A2-B542-5FA8389B8D8A}
+	EndGlobalSection
+EndGlobal

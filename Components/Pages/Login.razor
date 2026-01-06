@@ -1,0 +1,63 @@
+@page "/login"
+@using Reverie.Services
+@inject AuthService AuthService
+@inject NavigationManager Nav
+
+<div class="row justify-content-center mt-5">
+    <div class="col-md-6 col-lg-5">
+        <div class="card-custom p-4 shadow-sm">
+            <div class="text-center mb-4">
+                 <h3 class="fw-bold text-primary">Reverie</h3>
+                 <p class="text-muted">Your personal journal space</p>
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger">@errorMessage</div>
+            }
+
+            <div class="form-floating mb-3">
+                <input @bind="username" class="form-control" id="floatingInput" placeholder="Username" />
+                <label for="floatingInput">Username</label>
+            </div>
+            
+            <div class="form-floating mb-3">
+                <input @bind="pin" type="password" class="form-control" id="floatingPassword" placeholder="PIN" />
+                <label for="floatingPassword">PIN</label>
+            </div>
+
+            <div class="d-grid gap-2">
+                <button class="btn btn-primary-custom" @onclick="HandleLogin">Sign In</button>
+            </div>
+            
+            <div class="text-center mt-3 text-muted small">
+                First login will register your account.
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string username = "";
+    private string pin = "";
+    private string errorMessage = "";
+
+    private async Task HandleLogin()
+    {
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(pin))
+        {
+            errorMessage = "Username and PIN are required.";
+            return;
+        }
+
+        var success = await AuthService.LoginAsync(username, pin);
+        if (success)
+        {
+            Nav.NavigateTo("/dashboard");
+        }
+        else
+        {
+            errorMessage = "Invalid login or PIN.";
+        }
+    }
+}
