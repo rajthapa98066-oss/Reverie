@@ -62,7 +62,11 @@ namespace Reverie.Services
 
         public async Task<JournalEntry> UpdateEntryAsync(JournalEntry entry, int moodIdPrimary, int[] moodIdSecondary, int[] tagIds, int userId)
         {
-            var dbEntry = await GetEntryAsync(entry.Id, userId);
+            var dbEntry = await _context.JournalEntries
+                .Include(e => e.Moods)
+                .Include(e => e.Tags)
+                .FirstOrDefaultAsync(e => e.Id == entry.Id && e.UserId == userId);
+                
             if (dbEntry == null) throw new Exception("Entry not found");
 
             dbEntry.Title = entry.Title;
@@ -70,19 +74,22 @@ namespace Reverie.Services
             dbEntry.UpdatedAt = DateTime.UtcNow;
             dbEntry.WordCount = CountWords(entry.ContentMarkdown);
 
-            // Update Moods
+            // Clear existing to avoid composite key conflicts during update
             _context.EntryMoods.RemoveRange(dbEntry.Moods);
-            _context.EntryMoods.Add(new EntryMood { JournalEntryId = dbEntry.Id, MoodId = moodIdPrimary, Type = MoodType.Primary });
+            _context.EntryTags.RemoveRange(dbEntry.Tags);
+            await _context.SaveChangesAsync();
+
+            // Re-add Moods
+            dbEntry.Moods.Add(new EntryMood { JournalEntryId = dbEntry.Id, MoodId = moodIdPrimary, Type = MoodType.Primary });
             foreach (var mId in moodIdSecondary)
             {
-                _context.EntryMoods.Add(new EntryMood { JournalEntryId = dbEntry.Id, MoodId = mId, Type = MoodType.Secondary });
+                dbEntry.Moods.Add(new EntryMood { JournalEntryId = dbEntry.Id, MoodId = mId, Type = MoodType.Secondary });
             }
 
-            // Update Tags
-            _context.EntryTags.RemoveRange(dbEntry.Tags);
+            // Re-add Tags
             foreach (var tId in tagIds)
             {
-                _context.EntryTags.Add(new EntryTag { JournalEntryId = dbEntry.Id, TagId = tId });
+                dbEntry.Tags.Add(new EntryTag { JournalEntryId = dbEntry.Id, TagId = tId });
             }
 
             await _context.SaveChangesAsync();
@@ -159,10 +166,10 @@ namespace Reverie.Services
             vm.CurrentStreak = streak;
 
              // Mood Distribution
-            var allMoods = entries.SelectMany(e => e.Moods).Select(em => em.Mood!.Name).ToList();
+            var allMoods = entries.SelectMany(e => e.Moods).Select(em => em.Mood?.Name).Where(n => n != null).ToList();
             if (allMoods.Any())
             {
-                vm.MoodDistribution = allMoods.GroupBy(m => m).ToDictionary(g => g.Key, g => g.Count());
+                vm.MoodDistribution = allMoods.GroupBy(m => m!).ToDictionary(g => g.Key, g => g.Count());
             }
 
             return vm;

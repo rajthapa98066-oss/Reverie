@@ -1,9 +1,10 @@
 ﻿@inherits LayoutComponentBase
+@implements IDisposable
 @inject NavigationManager Nav
 @inject Reverie.Services.AuthService AuthService
 @inject IJSRuntime JSRuntime
 
-<div class="app-wrapper" data-bs-theme="@_currentTheme">
+<div class="app-wrapper">
     <!-- Sidebar -->
     <aside class="sidebar @(_isSidebarOpen ? "open" : "")">
         <div class="sidebar-header">
@@ -25,10 +26,13 @@
                     <NavLink class="nav-item-custom" href="entry/new">
                         <i class="bi bi-pencil-square"></i> New Entry
                     </NavLink>
+                    <NavLink class="nav-item-custom" href="settings">
+                        <i class="bi bi-gear"></i> Settings
+                    </NavLink>
                 </Authorized>
                 <NotAuthorized>
                      <NavLink class="nav-item-custom" href="login">
-                        <i class="bi bi-box-arrow-in-right"></i> Login
+                        <i class="bi bi-shield-lock"></i> Unlock
                     </NavLink>
                 </NotAuthorized>
             </AuthorizeView>
@@ -36,13 +40,10 @@
 
         <div class="sidebar-footer">
             <div class="d-flex flex-column gap-2">
-                <button class="nav-item-custom border-0 bg-transparent w-100 text-start" @onclick="ToggleTheme">
-                    <i class="bi bi-moon"></i> <span id="themeLabel">@(_currentTheme == "dark" ? "Light Mode" : "Dark Mode")</span>
-                </button>
                 <AuthorizeView>
                     <Authorized>
                          <button class="nav-item-custom border-0 bg-transparent w-100 text-start text-danger" @onclick="Logout">
-                            <i class="bi bi-box-arrow-left"></i> Logout
+                            <i class="bi bi-lock"></i> Lock Journal
                         </button>
                     </Authorized>
                 </AuthorizeView>
@@ -63,18 +64,11 @@
 </script>
 
 @code {
-    private string _currentTheme = "light";
     private bool _isSidebarOpen = false;
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         AuthService.OnAuthStateChanged += StateHasChanged;
-    }
-
-    private async Task ToggleTheme()
-    {
-        _currentTheme = _currentTheme == "light" ? "dark" : "light";
-        await JSRuntime.InvokeVoidAsync("setTheme", _currentTheme);
     }
 
     private void Logout()

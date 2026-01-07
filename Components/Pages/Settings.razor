@@ -1,0 +1,124 @@
+@page "/settings"
+@using Reverie.Services
+@inject AuthService AuthService
+@inject NavigationManager Nav
+@inject IJSRuntime JSRuntime
+
+<div class="row justify-content-center pb-5">
+    <div class="col-md-8">
+        <h2 class="fw-bold mb-4">Settings</h2>
+
+        <!-- Theme Section -->
+        <div class="card-custom p-4 mb-4 shadow-sm">
+            <h5 class="fw-bold mb-3"><i class="bi bi-palette me-2"></i> Appearance</h5>
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="fw-bold">Dark Mode</div>
+                    <p class="text-muted small mb-0">Switch between light and dark themes</p>
+                </div>
+                <div class="form-check form-switch ms-3">
+                    <input class="form-check-input fs-4" type="checkbox" role="switch" @onchange="ToggleTheme" checked="@(currentTheme == "dark")">
+                </div>
+            </div>
+        </div>
+
+        <!-- Security Section -->
+        <div class="card-custom p-4 shadow-sm">
+            <h5 class="fw-bold mb-4"><i class="bi bi-shield-lock me-2"></i> Security</h5>
+            
+            @if (!string.IsNullOrEmpty(successMessage))
+            {
+                <div class="alert alert-success">@successMessage</div>
+            }
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger">@errorMessage</div>
+            }
+
+            <div class="mb-3">
+                <label class="form-label small text-muted text-uppercase fw-bold">Current PIN</label>
+                <input type="password" class="form-control" @bind="oldPin" placeholder="••••" maxlength="6" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label small text-muted text-uppercase fw-bold">New PIN</label>
+                <input type="password" class="form-control" @bind="newPin" placeholder="••••" maxlength="6" />
+            </div>
+
+            <div class="mb-4">
+                <label class="form-label small text-muted text-uppercase fw-bold">Confirm New PIN</label>
+                <input type="password" class="form-control" @bind="confirmPin" placeholder="••••" maxlength="6" />
+            </div>
+
+            <button class="btn btn-primary px-4" @onclick="ChangePin">Update PIN</button>
+        </div>
+        
+        <div class="mt-5 text-center">
+            <button class="btn btn-outline-danger btn-sm" @onclick="LockJournal">
+                <i class="bi bi-lock"></i> Lock Journal Now
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string oldPin = "";
+    private string newPin = "";
+    private string confirmPin = "";
+    private string? successMessage;
+    private string? errorMessage;
+    private string currentTheme = "light";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthService.CurrentUser == null)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        // We can check the actual theme from JS if needed, but for now we'll assume light
+        // In a real app we'd persist this in DB or LocalStorage
+    }
+
+    private async Task ToggleTheme(ChangeEventArgs e)
+    {
+        currentTheme = (bool)e.Value! ? "dark" : "light";
+        await JSRuntime.InvokeVoidAsync("setTheme", currentTheme);
+    }
+
+    private async Task ChangePin()
+    {
+        successMessage = null;
+        errorMessage = null;
+
+        if (string.IsNullOrWhiteSpace(oldPin) || string.IsNullOrWhiteSpace(newPin))
+        {
+            errorMessage = "All PIN fields are required.";
+            return;
+        }
+
+        if (newPin != confirmPin)
+        {
+            errorMessage = "New PINs do not match.";
+            return;
+        }
+
+        var success = await AuthService.ChangePinAsync(oldPin, newPin);
+        if (success)
+        {
+            successMessage = "PIN updated successfully!";
+            oldPin = newPin = confirmPin = "";
+        }
+        else
+        {
+            errorMessage = "Incorrect current PIN.";
+        }
+    }
+
+    private void LockJournal()
+    {
+        AuthService.Logout();
+        Nav.NavigateTo("/login");
+    }
+}

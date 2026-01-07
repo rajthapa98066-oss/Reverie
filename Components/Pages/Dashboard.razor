@@ -5,11 +5,20 @@
 @inject AuthService AuthService
 @inject NavigationManager Nav
 
-@if (vm == null)
+@if (!string.IsNullOrEmpty(error))
 {
-    <p>Loading stats...</p>
+    <div class="alert alert-danger">@error</div>
 }
-else
+
+@if (vm == null && error == null)
+{
+    <div class="d-flex justify-content-center py-5">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+    </div>
+}
+else if (vm != null)
 {
     <div class="mb-5">
         <p class="text-sub mb-1">@DateTime.Now.ToString("dddd, MMMM d, yyyy")</p>
@@ -69,7 +78,7 @@ else
                 <h5 class="fw-bold mb-1">Mood Overview</h5>
                 <p class="text-sub small mb-4">All time distribution</p>
                 
-                @if(vm.MoodDistribution.Any())
+                @if(vm.MoodDistribution != null && vm.MoodDistribution.Any())
                 {
                     var maxCount = vm.MoodDistribution.Max(x => x.Value);
                     foreach(var mood in vm.MoodDistribution.OrderByDescending(x => x.Value))
@@ -85,7 +94,7 @@ else
                             <div class="mood-name">@mood.Key</div>
                             <div class="progress-container">
                                 @{
-                                    var width = (double)mood.Value / maxCount * 100;
+                                    var width = maxCount > 0 ? (double)mood.Value / maxCount * 100 : 0;
                                     var colorClass = "bg-warning"; 
                                     if(mood.Key == "Calm") colorClass = "bg-info";
                                     if(mood.Key == "Sad") colorClass = "bg-secondary";
@@ -112,7 +121,7 @@ else
                     <a href="entries" class="text-decoration-none text-muted small">View All</a>
                 </div>
                 
-                @if(vm.RecentEntries.Any())
+                @if(vm.RecentEntries != null && vm.RecentEntries.Any())
                 {
                     <div class="d-flex flex-column gap-3">
                         @foreach(var entry in vm.RecentEntries)
@@ -123,7 +132,7 @@ else
                                     <span class="small text-muted">@entry.EntryDate.ToShortDateString()</span>
                                 </div>
                                 <p class="small text-muted mb-2 text-truncate">@(new string((entry.ContentMarkdown ?? "").Take(80).ToArray()))...</p>
-                                @if(entry.Moods.Any())
+                                @if(entry.Moods != null && entry.Moods.Any())
                                 {
                                     <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill">
                                         @entry.Moods.First().Mood?.Name
@@ -153,15 +162,24 @@ else
 
 @code {
     private DashboardViewModel? vm;
+    private string? error;
 
     protected override async Task OnInitializedAsync()
     {
-        if (AuthService.CurrentUser == null)
+        try 
         {
-            Nav.NavigateTo("/login");
-            return;
-        }
+            if (AuthService.CurrentUser == null)
+            {
+                Nav.NavigateTo("/login");
+                return;
+            }
 
-        vm = await JournalService.GetDashboardStatsAsync(AuthService.CurrentUser.Id);
+            vm = await JournalService.GetDashboardStatsAsync(AuthService.CurrentUser.Id);
+        }
+        catch (Exception ex)
+        {
+            error = "Could not load dashboard stats. Please try again later.";
+            Console.WriteLine(ex);
+        }
     }
 }

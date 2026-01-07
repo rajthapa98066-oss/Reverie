@@ -11,7 +11,9 @@
         
         <!-- Header -->
         <div class="mb-4">
-            <div class="text-muted small">@DateTime.Now.ToString("dddd, MMMM d, yyyy")</div>
+            <div class="text-muted small">
+                @(Id == null ? DateTime.Now.ToString("dddd, MMMM d, yyyy") : model.EntryDate.ToString("dddd, MMMM d, yyyy"))
+            </div>
             <h2 class="fw-bold text-main">@(Id == null ? "New Journal Entry" : "Edit Entry")</h2>
         </div>
 
@@ -128,52 +130,73 @@
     private bool isLoading = true;
     private string errorMessage = "";
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
-        if (AuthService.CurrentUser == null)
+        try 
         {
-            Nav.NavigateTo("/login");
-            return;
-        }
-
-        moods = await JournalService.GetMoodsAsync();
-        tags = await JournalService.GetTagsAsync();
-
-        if (Id.HasValue)
-        {
-            var entry = await JournalService.GetEntryAsync(Id.Value, AuthService.CurrentUser.Id);
-            if (entry != null)
+            isLoading = true;
+            if (AuthService.CurrentUser == null)
             {
-                model = entry;
-                selectedPrimaryMood = entry.Moods.FirstOrDefault(m => m.Type == MoodType.Primary)?.MoodId ?? 0;
-                selectedSecondaryMoods = entry.Moods.Where(m => m.Type == MoodType.Secondary).Select(m => m.MoodId).ToList();
-                selectedTags = entry.Tags.Select(t => t.TagId).ToHashSet();
+                Nav.NavigateTo("/login");
+                return;
+            }
+
+            moods = await JournalService.GetMoodsAsync();
+            tags = await JournalService.GetTagsAsync();
+
+            if (Id.HasValue)
+            {
+                var entry = await JournalService.GetEntryAsync(Id.Value, AuthService.CurrentUser.Id);
+                if (entry != null)
+                {
+                    model = entry;
+                    selectedPrimaryMood = entry.Moods?.FirstOrDefault(m => m.Type == MoodType.Primary)?.MoodId ?? 0;
+                    selectedSecondaryMoods = entry.Moods?.Where(m => m.Type == MoodType.Secondary).Select(m => m.MoodId).ToList() ?? new List<int>();
+                    selectedTags = entry.Tags?.Select(t => t.TagId).ToHashSet() ?? new HashSet<int>();
+                }
+                else
+                {
+                    errorMessage = "Entry not found.";
+                }
+            }
+            else
+            {
+                 model = new JournalEntry(); // Reset for new entry
+                 selectedPrimaryMood = 0;
+                 selectedSecondaryMoods.Clear();
+                 selectedTags.Clear();
+
+                 var existingEntry = await JournalService.GetEntryForTodayAsync(AuthService.CurrentUser.Id);
+                 if (existingEntry != null)
+                 {
+                     bool confirm = await Application.Current!.MainPage!.DisplayAlert(
+                         "Entry Exists", 
+                         "You already have a journal entry for today. Would you like to edit it?", 
+                         "Yes, Edit It", 
+                         "No, Cancel");
+                     
+                     if (confirm)
+                     {
+                         Nav.NavigateTo($"/entry/edit/{existingEntry.Id}");
+                         return;
+                     }
+                     else
+                     {
+                         Nav.NavigateTo("/dashboard");
+                         return;
+                     }
+                 }
             }
         }
-        else
+        catch (Exception ex)
         {
-             var existingEntry = await JournalService.GetEntryForTodayAsync(AuthService.CurrentUser.Id);
-             if (existingEntry != null)
-             {
-                 bool confirm = await Application.Current!.MainPage!.DisplayAlert(
-                     "Entry Exists", 
-                     "You already have a journal entry for today. Would you like to edit it?", 
-                     "Yes, Edit It", 
-                     "No, Cancel");
-                 
-                 if (confirm)
-                 {
-                     Nav.NavigateTo($"/entry/edit/{existingEntry.Id}");
-                     return;
-                 }
-                 else
-                 {
-                     Nav.NavigateTo("/dashboard");
-                     return;
-                 }
-             }
+            errorMessage = $"Error loading entry: {ex.Message}";
+            Console.WriteLine(ex);
         }
-        isLoading = false;
+        finally
+        {
+            isLoading = false;
+        }
     }
 
     private void ToggleSecondaryMood(int id)
