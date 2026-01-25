@@ -35,6 +35,7 @@ public static class MauiProgram
             
         builder.Services.AddScoped<Reverie.Services.IJournalService, Reverie.Services.JournalService>();
         builder.Services.AddScoped<Reverie.Services.AuthService>();
+        builder.Services.AddScoped<Reverie.Services.ExportService>();
         builder.Services.AddScoped<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, Reverie.Services.SimpleAuthStateProvider>();
 
 		return builder.Build();

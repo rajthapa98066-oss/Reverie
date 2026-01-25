@@ -1,8 +1,19 @@
 ﻿<CascadingAuthenticationState>
     <Router AppAssembly="@typeof(MauiProgram).Assembly">
         <Found Context="routeData">
-            <RouteView RouteData="@routeData" DefaultLayout="@typeof(Layout.MainLayout)" />
-            <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+            <ErrorBoundary>
+                <ChildContent>
+                     <RouteView RouteData="@routeData" DefaultLayout="@typeof(Layout.MainLayout)" />
+                     <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+                </ChildContent>
+                <ErrorContent>
+                    <div class="p-5">
+                        <h3 class="text-danger">Critical Startup Error</h3>
+                        <p>@context.Message</p>
+                        <pre>@context.StackTrace</pre>
+                    </div>
+                </ErrorContent>
+            </ErrorBoundary>
         </Found>
     </Router>
 </CascadingAuthenticationState>

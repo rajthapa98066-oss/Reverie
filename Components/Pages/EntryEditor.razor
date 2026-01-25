@@ -2,9 +2,11 @@
 @page "/entry/edit/{Id:int}"
 @using Reverie.Services
 @using Reverie.Models
+@using Reverie.Components.Controls
 @inject IJournalService JournalService
 @inject AuthService AuthService
 @inject NavigationManager Nav
+@inject IJSRuntime JSRuntime
 
 <div class="row justify-content-center pb-5">
     <div class="col-md-8">
@@ -32,28 +34,18 @@
                 <div class="alert alert-danger mb-3">@errorMessage</div>
             }
 
-            <!-- Title -->
+            <!-- Title & Category -->
             <div class="mb-4">
                 <label class="form-label fw-bold small text-muted text-uppercase mb-1">Entry Title</label>
-                <input @bind="model.Title" class="entry-title-input" placeholder="Give your entry a title..." />
+                <input @bind="model.Title" class="entry-title-input mb-3" placeholder="Give your entry a title..." />
+                
+                <label class="form-label fw-bold small text-muted text-uppercase mb-1">Category</label>
+                <input @bind="model.Category" class="form-control border-0 bg-light" placeholder="e.g. Personal, Work, Travel..." />
             </div>
 
-            <!-- Content Editor -->
+            <!-- Content Editor (Quill) -->
             <div class="mb-4">
-                 <div class="editor-container shadow-sm">
-                     <div class="editor-toolbar">
-                         <i class="bi bi-type-bold"></i>
-                         <i class="bi bi-type-italic"></i>
-                         <i class="bi bi-type-underline"></i>
-                         <span class="border-end mx-1"></span>
-                         <i class="bi bi-list-ul"></i>
-                         <i class="bi bi-list-ol"></i>
-                         <span class="border-end mx-1"></span>
-                         <i class="bi bi-link-45deg"></i>
-                         <i class="bi bi-image"></i>
-                     </div>
-                     <textarea @bind="model.ContentMarkdown" class="editor-textarea" placeholder="Start writing your thoughts..."></textarea>
-                 </div>
+                 <QuillEditor @ref="quillEditor" Content="@model.ContentMarkdown" Placeholder="Start writing your thoughts..." />
             </div>
 
             <!-- Moods Card -->
@@ -100,7 +92,19 @@
                             #@tag.Name
                         </div>
                     }
-                     <div class="chip-btn chip-sm text-muted border-dashed">+ Add custom tag</div>
+                     
+                     @if (!showTagInput)
+                     {
+                        <div class="chip-btn chip-sm text-muted border-dashed" @onclick="() => showTagInput = true">+ Add custom tag</div>
+                     }
+                     else
+                     {
+                        <div class="d-flex align-items-center gap-2">
+                             <input @bind="newTagName" class="form-control form-control-sm" style="width: 150px;" placeholder="Tag name" />
+                             <button class="btn btn-sm btn-primary" @onclick="CreateTag">Add</button>
+                             <button class="btn btn-sm btn-outline-secondary" @onclick="() => showTagInput = false">Cancel</button>
+                        </div>
+                     }
                  </div>
             </div>
 
@@ -122,6 +126,7 @@
     private JournalEntry model = new();
     private List<Mood> moods = new();
     private List<Tag> tags = new();
+    private QuillEditor? quillEditor;
     
     private int selectedPrimaryMood = 0;
     private List<int> selectedSecondaryMoods = new();
@@ -129,15 +134,18 @@
     
     private bool isLoading = true;
     private string errorMessage = "";
+    
+    private bool showTagInput = false;
+    private string newTagName = "";
 
     protected override async Task OnParametersSetAsync()
     {
         try 
         {
             isLoading = true;
-            if (AuthService.CurrentUser == null)
+            if (AuthService.CurrentUser == null || AuthService.IsEntriesLocked)
             {
-                Nav.NavigateTo("/login");
+                Nav.NavigateTo($"/unlock?returnUrl={Uri.EscapeDataString(Nav.Uri)}");
                 return;
             }
 
@@ -161,7 +169,7 @@
             }
             else
             {
-                 model = new JournalEntry(); // Reset for new entry
+                 model = new JournalEntry(); 
                  selectedPrimaryMood = 0;
                  selectedSecondaryMoods.Clear();
                  selectedTags.Clear();
@@ -169,11 +177,7 @@
                  var existingEntry = await JournalService.GetEntryForTodayAsync(AuthService.CurrentUser.Id);
                  if (existingEntry != null)
                  {
-                     bool confirm = await Application.Current!.MainPage!.DisplayAlert(
-                         "Entry Exists", 
-                         "You already have a journal entry for today. Would you like to edit it?", 
-                         "Yes, Edit It", 
-                         "No, Cancel");
+                     bool confirm = await JSRuntime.InvokeAsync<bool>("confirm", "You already have a journal entry for today. Would you like to edit it?");
                      
                      if (confirm)
                      {
@@ -219,6 +223,32 @@
         if (selectedTags.Contains(id)) selectedTags.Remove(id);
         else selectedTags.Add(id);
     }
+    
+    private async Task CreateTag()
+    {
+        if (string.IsNullOrWhiteSpace(newTagName)) return;
+        
+        try 
+        {
+            var existing = tags.FirstOrDefault(t => t.Name.Equals(newTagName, StringComparison.OrdinalIgnoreCase));
+            if (existing != null)
+            {
+                if (!selectedTags.Contains(existing.Id)) selectedTags.Add(existing.Id);
+            }
+            else
+            {
+                var newTag = await JournalService.AddTagAsync(newTagName);
+                tags.Add(newTag);
+                selectedTags.Add(newTag.Id);
+            }
+            newTagName = "";
+            showTagInput = false;
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "Could not create tag: " + ex.Message);
+        }
+    }
 
     private string GetMoodIcon(string name)
     {
@@ -247,6 +277,11 @@
         
         try 
         {
+            if (quillEditor != null)
+            {
+                model.ContentMarkdown = await quillEditor.GetContentAsync();
+            }
+
             if (model.Id == 0)
             {
                await JournalService.CreateEntryAsync(model, selectedPrimaryMood, selectedSecondaryMoods.ToArray(), selectedTags.ToArray(), AuthService.CurrentUser!.Id);

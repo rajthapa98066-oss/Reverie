@@ -1,4 +1,4 @@
-@page "/login"
+@page "/unlock"
 @using Reverie.Services
 @inject AuthService AuthService
 @inject NavigationManager Nav
@@ -8,10 +8,10 @@
         <div class="card-custom p-5 shadow-sm text-center">
             <div class="mb-5">
                  <div class="display-1 text-primary mb-3">
-                     <i class="bi bi-feather"></i>
+                     <i class="bi bi-lock"></i>
                  </div>
-                 <h2 class="fw-bold">Welcome Back</h2>
-                 <p class="text-muted">Enter your secure PIN to unlock your journal</p>
+                 <h2 class="fw-bold">Locked Entries</h2>
+                 <p class="text-muted">Enter PIN to view your journal</p>
             </div>
 
             @if (!string.IsNullOrEmpty(errorMessage))
@@ -29,11 +29,7 @@
             </div>
 
             <div class="d-grid gap-2">
-                <button class="btn btn-primary btn-lg" @onclick="HandleLogin">Unlock Journal</button>
-            </div>
-            
-            <div class="mt-4 text-muted small">
-                If this is your first time, enter a new PIN to set up your account.
+                <button class="btn btn-primary btn-lg" @onclick="HandleUnlock">Unlock</button>
             </div>
         </div>
     </div>
@@ -42,8 +38,9 @@
 @code {
     private string pin = "";
     private string errorMessage = "";
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
 
-    private async Task HandleLogin()
+    private async Task HandleUnlock()
     {
         if (string.IsNullOrWhiteSpace(pin))
         {
@@ -51,14 +48,21 @@
             return;
         }
 
-        var success = await AuthService.LoginAsync(pin);
+        var success = await AuthService.UnlockEntriesAsync(pin);
         if (success)
         {
-            Nav.NavigateTo("/dashboard");
+            if (!string.IsNullOrEmpty(ReturnUrl))
+            {
+                Nav.NavigateTo(ReturnUrl);
+            }
+            else
+            {
+                Nav.NavigateTo("/entries");
+            }
         }
         else
         {
-            errorMessage = "Incorrect PIN. Please try again.";
+            errorMessage = "Incorrect PIN.";
             pin = "";
         }
     }
@@ -67,7 +71,7 @@
     {
         if (e.Key == "Enter")
         {
-            await HandleLogin();
+            await HandleUnlock();
         }
     }
 }

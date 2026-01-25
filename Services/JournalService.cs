@@ -14,14 +14,47 @@ namespace Reverie.Services
             _context = context;
         }
 
-        public async Task<List<JournalEntry>> GetEntriesAsync(int userId)
+        public async Task<PagedResult<JournalEntry>> GetEntriesAsync(int userId, int page, int pageSize, string? search = null, DateOnly? from = null, DateOnly? to = null, int? moodId = null, int? tagId = null)
         {
-            return await _context.JournalEntries
+            var query = _context.JournalEntries
                 .Where(e => e.UserId == userId)
                 .Include(e => e.Moods).ThenInclude(m => m.Mood)
                 .Include(e => e.Tags).ThenInclude(t => t.Tag)
+                .AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var s = search.ToLower();
+                query = query.Where(e => e.Title.ToLower().Contains(s) || e.ContentMarkdown.ToLower().Contains(s));
+            }
+
+            if (from.HasValue) query = query.Where(e => e.EntryDate >= from.Value);
+            if (to.HasValue) query = query.Where(e => e.EntryDate <= to.Value);
+
+            if (moodId.HasValue)
+            {
+                query = query.Where(e => e.Moods.Any(m => m.MoodId == moodId.Value));
+            }
+
+            if (tagId.HasValue)
+            {
+                query = query.Where(e => e.Tags.Any(t => t.TagId == tagId.Value));
+            }
+
+            var total = await query.CountAsync();
+            var items = await query
                 .OrderByDescending(e => e.EntryDate)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
                 .ToListAsync();
+
+            return new PagedResult<JournalEntry>
+            {
+                Items = items,
+                TotalCount = total,
+                PageNumber = page,
+                PageSize = pageSize
+            };
         }
 
         public async Task<JournalEntry?> GetEntryAsync(int id, int userId)
@@ -108,7 +141,23 @@ namespace Reverie.Services
 
         public async Task<List<Mood>> GetMoodsAsync() => await _context.Moods.ToListAsync();
         public async Task<List<Tag>> GetTagsAsync() => await _context.Tags.ToListAsync();
+
+        public async Task<Tag> AddTagAsync(string name)
+        {
+            var tag = new Tag { Name = name, IsBuiltIn = false };
+            _context.Tags.Add(tag);
+            await _context.SaveChangesAsync();
+            return tag;
+        }
         
+        public async Task<List<JournalEntry>> GetEntriesForMonthAsync(int userId, int year, int month)
+        {
+            return await _context.JournalEntries
+                .Where(e => e.UserId == userId && e.EntryDate.Year == year && e.EntryDate.Month == month)
+                .Select(e => new JournalEntry { Id = e.Id, EntryDate = e.EntryDate }) // Minimal select for calendar
+                .ToListAsync();
+        }
+
         public async Task<bool> HasEntryForTodayAsync(int userId)
         {
              var today = DateOnly.FromDateTime(DateTime.Now);
@@ -126,12 +175,12 @@ namespace Reverie.Services
 
         private int CountWords(string? content)
         {
-             return string.IsNullOrWhiteSpace(content) 
-                ? 0 
-                : content.Split(new[] { ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries).Length;
+             if (string.IsNullOrWhiteSpace(content)) return 0;
+             // Simple strip tags
+             var plainText = System.Text.RegularExpressions.Regex.Replace(content, "<.*?>", string.Empty);
+             return plainText.Split(new[] { ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries).Length;
         }
 
-        // Stats Logic from DashboardController
         public async Task<DashboardViewModel> GetDashboardStatsAsync(int userId)
         {
             var entries = await _context.JournalEntries
@@ -149,27 +198,74 @@ namespace Reverie.Services
                 WordCounts = entries.OrderBy(e => e.EntryDate).Select(e => e.WordCount).ToList()
             };
 
-            // Streak Logic (Simplified)
-            int streak = 0;
+            // Streaks
             var orderedDates = entries.Select(e => e.EntryDate).OrderByDescending(d => d).Distinct().ToList();
             var checkDate = DateOnly.FromDateTime(DateTime.Now);
             
+            // Current Streak
+            int currentStreak = 0;
             if (orderedDates.Any() && (orderedDates[0] == checkDate || orderedDates[0] == checkDate.AddDays(-1)))
             {
                var current = orderedDates[0] == checkDate ? checkDate : checkDate.AddDays(-1);
                foreach (var date in orderedDates)
                {
-                   if (date == current) { streak++; current = current.AddDays(-1); }
+                   if (date == current) { currentStreak++; current = current.AddDays(-1); }
                    else break;
                }
             }
-            vm.CurrentStreak = streak;
+            vm.CurrentStreak = currentStreak;
+
+            // Longest Streak
+            int longestStreak = 0;
+            int tempStreak = 0;
+            if (orderedDates.Any())
+            {
+                // orderedDates is Descending. 
+                // Let's iterate ascending for easier mental model, or just track gaps.
+                var DatesAsc = orderedDates.OrderBy(d => d).ToList();
+                for (int i = 0; i < DatesAsc.Count; i++)
+                {
+                    if (i == 0) { tempStreak = 1; }
+                    else
+                    {
+                        if (DatesAsc[i] == DatesAsc[i-1].AddDays(1)) { tempStreak++; }
+                        else { tempStreak = 1; }
+                    }
+                    if (tempStreak > longestStreak) longestStreak = tempStreak;
+                }
+            }
+            vm.LongestStreak = longestStreak;
+
+            // Missed Days
+            if (orderedDates.Any())
+            {
+                var firstDate = orderedDates.Last(); // oldest
+                var totalDays = (int)(checkDate.ToDateTime(TimeOnly.MinValue) - firstDate.ToDateTime(TimeOnly.MinValue)).TotalDays + 1;
+                // If today has no entry, it counts as missed? "Missed days (within date range)".
+                // Usually missed days = (Total potential days) - (Active days).
+                // Let's assume range start from First Entry.
+                vm.MissedDaysCount = totalDays - entries.Count; 
+                // Note: entries.Count assumes 1 per day. If multiple per day allowed (not in this app), used Distinct count.
+                if (vm.MissedDaysCount < 0) vm.MissedDaysCount = 0; 
+            }
 
              // Mood Distribution
             var allMoods = entries.SelectMany(e => e.Moods).Select(em => em.Mood?.Name).Where(n => n != null).ToList();
             if (allMoods.Any())
             {
                 vm.MoodDistribution = allMoods.GroupBy(m => m!).ToDictionary(g => g.Key, g => g.Count());
+                vm.MostFrequentMood = vm.MoodDistribution.OrderByDescending(x => x.Value).First().Key;
+            }
+
+            // Top Tags
+            var allTags = entries.SelectMany(e => e.Tags).Select(t => t.Tag?.Name).Where(n => n != null).ToList();
+            if (allTags.Any())
+            {
+                 vm.TopTags = allTags.GroupBy(t => t!)
+                    .Select(g => new KeyValuePair<string, int>(g.Key, g.Count()))
+                    .OrderByDescending(x => x.Value)
+                    .Take(10)
+                    .ToList();
             }
 
             return vm;

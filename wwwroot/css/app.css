@@ -36,6 +36,49 @@ body {
     overflow-x: hidden;
 }
 
+h1, h2, h3, h4, h5, h6, p, span, div, a, label, li {
+    color: var(--text-main);
+}
+
+.text-muted {
+    color: var(--text-muted) !important;
+}
+
+[data-bs-theme="dark"] .bg-light {
+    background-color: #1e293b !important; /* Dark card bg */
+    border-color: #334155 !important;
+}
+
+[data-bs-theme="dark"] .bg-white {
+    background-color: #0f172a !important;
+    border-color: #334155 !important;
+}
+
+[data-bs-theme="dark"] .table {
+    color: var(--text-main);
+}
+
+[data-bs-theme="dark"] .form-control,
+[data-bs-theme="dark"] .form-select {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: var(--text-main);
+}
+
+[data-bs-theme="dark"] .form-control::placeholder {
+    color: #64748b;
+}
+
+[data-bs-theme="dark"] .btn-light {
+    background-color: #334155;
+    border-color: #475569;
+    color: var(--text-main);
+}
+
+[data-bs-theme="dark"] .btn-light:hover {
+    background-color: #475569;
+}
+
 /* Sidebar Layout */
 .app-wrapper {
     display: flex;

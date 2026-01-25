@@ -12,15 +12,49 @@
     </a>
 </div>
 
-@if (entries == null)
+<!-- Filters -->
+<div class="card-custom p-3 mb-4">
+    <div class="row g-3">
+        <div class="col-md-4">
+            <input @bind="searchQuery" @bind:event="oninput" @onkeyup="Search" class="form-control" placeholder="Search entries..." />
+        </div>
+        <div class="col-md-2">
+            <select @bind="selectedMoodId" class="form-select">
+                <option value="">All Moods</option>
+                @foreach(var m in moods)
+                {
+                    <option value="@m.Id">@m.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select @bind="selectedTagId" class="form-select">
+                <option value="">All Tags</option>
+                @foreach(var t in tags)
+                {
+                    <option value="@t.Id">@t.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <InputDate @bind-Value="fromDate" class="form-control" DisplayName="From" />
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+             <button class="btn btn-secondary w-100" @onclick="ApplyFilters">Filter</button>
+             <button class="btn btn-outline-secondary" @onclick="ClearFilters" title="Clear Filters"><i class="bi bi-x-lg"></i></button>
+        </div>
+    </div>
+</div>
+
+@if (pagedResult == null)
 {
     <p>Loading entries...</p>
 }
-else if (!entries.Any())
+else if (!pagedResult.Items.Any())
 {
     <div class="col-12 text-center py-5">
-        <h3 class="text-muted">No entries yet.</h3>
-        <p>Start writing your thoughts today!</p>
+        <h3 class="text-muted">No entries found.</h3>
+        <p>Try adjusting your filters or create a new entry.</p>
         <a href="entry/new" class="btn btn-outline-primary">Create First Entry</a>
     </div>
 }
@@ -28,7 +62,7 @@ else
 {
     <div class="row">
         <div class="col-md-10 mx-auto">
-            @foreach (var item in entries)
+            @foreach (var item in pagedResult.Items)
             {
                 <div class="card-custom mb-3 p-0">
                     <div class="card-header bg-transparent border-bottom px-3 py-2 d-flex justify-content-between align-items-center">
@@ -45,11 +79,16 @@ else
                             <h5 class="card-title">@item.Title</h5>
                         }
                         
-                        <p class="card-text text-truncate" style="max-height: 100px;">
-                            @item.ContentMarkdown
-                        </p>
+                         @if (!string.IsNullOrEmpty(item.Category))
+                        {
+                             <span class="badge bg-light text-dark border mb-2">@item.Category</span>
+                        }
+
+                        <div class="card-text text-truncate" style="max-height: 100px;">
+                            @((MarkupString)item.ContentMarkdown)
+                        </div>
                         
-                        <div class="d-flex gap-2 mb-2">
+                        <div class="d-flex gap-2 mt-2">
                              @foreach (var t in item.Tags ?? Enumerable.Empty<EntryTag>())
                             {
                                 <span class="badge bg-secondary">#@t.Tag?.Name</span>
@@ -67,29 +106,109 @@ else
             }
         </div>
     </div>
+    
+    <!-- Pagination -->
+    @if(pagedResult.TotalPages > 1)
+    {
+        <div class="d-flex justify-content-center mt-4 pb-5">
+            <nav aria-label="Page navigation">
+              <ul class="pagination">
+                <li class="page-item @(currentPage == 1 ? "disabled" : "")">
+                  <button class="page-link" @onclick="() => ChangePage(currentPage - 1)">Previous</button>
+                </li>
+                @for(int i = 1; i <= pagedResult.TotalPages; i++)
+                {
+                    var pageIndex = i;
+                    <li class="page-item @(currentPage == i ? "active" : "")">
+                        <button class="page-link" @onclick="() => ChangePage(pageIndex)">@i</button>
+                    </li>
+                }
+                <li class="page-item @(currentPage == pagedResult.TotalPages ? "disabled" : "")">
+                  <button class="page-link" @onclick="() => ChangePage(currentPage + 1)">Next</button>
+                </li>
+              </ul>
+            </nav>
+        </div>
+    }
 }
 
 @code {
-    private List<JournalEntry>? entries;
+    private PagedResult<JournalEntry>? pagedResult;
+    private List<Mood> moods = new();
+    private List<Tag> tags = new();
+
+    // Filters
+    private string searchQuery = "";
+    private int? selectedMoodId;
+    private int? selectedTagId;
+    private DateOnly? fromDate;
+    private DateOnly? toDate = DateOnly.FromDateTime(DateTime.Now);
+
+    private int currentPage = 1;
+    private int pageSize = 10;
 
     protected override async Task OnInitializedAsync()
     {
-         if (AuthService.CurrentUser == null)
+         if (AuthService.CurrentUser == null || AuthService.IsEntriesLocked)
         {
-            Nav.NavigateTo("/login");
+            Nav.NavigateTo($"/unlock?returnUrl={Uri.EscapeDataString(Nav.Uri)}");
             return;
         }
+        moods = await JournalService.GetMoodsAsync();
+        tags = await JournalService.GetTagsAsync();
         await LoadEntries();
     }
 
     private async Task LoadEntries()
     {
-        entries = await JournalService.GetEntriesAsync(AuthService.CurrentUser!.Id);
+        pagedResult = await JournalService.GetEntriesAsync(
+            AuthService.CurrentUser!.Id, 
+            currentPage, 
+            pageSize, 
+            searchQuery, 
+            fromDate, 
+            toDate, 
+            selectedMoodId, 
+            selectedTagId
+        );
+    }
+
+    private async Task Search(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            currentPage = 1;
+            await LoadEntries();
+        }
+    }
+    
+    private async Task ApplyFilters()
+    {
+        currentPage = 1;
+        await LoadEntries();
+    }
+    
+    private async Task ClearFilters() 
+    {
+        searchQuery = "";
+        selectedMoodId = null;
+        selectedTagId = null;
+        fromDate = null;
+        toDate = DateOnly.FromDateTime(DateTime.Now);
+        currentPage = 1;
+        await LoadEntries();
+    }
+
+    private async Task ChangePage(int page)
+    {
+        if (page < 1 || (pagedResult != null && page > pagedResult.TotalPages)) return;
+        currentPage = page;
+        await LoadEntries();
     }
 
     private async Task DeleteEntry(int id)
     {
-        bool confirmed = await Application.Current!.MainPage!.DisplayAlert("Delete", "Are you sure?", "Yes", "No");
+        bool confirmed = await Application.Current!.Windows[0].Page!.DisplayAlert("Delete", "Are you sure?", "Yes", "No");
         if (confirmed)
         {
             await JournalService.DeleteEntryAsync(id, AuthService.CurrentUser!.Id);

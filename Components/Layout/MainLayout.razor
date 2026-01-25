@@ -15,38 +15,31 @@
         </div>
         
         <nav class="nav-links">
-            <AuthorizeView>
-                <Authorized>
-                    <NavLink class="nav-item-custom" href="dashboard" Match="NavLinkMatch.All">
-                        <i class="bi bi-grid-1x2"></i> Dashboard
-                    </NavLink>
-                    <NavLink class="nav-item-custom" href="entries">
-                        <i class="bi bi-journal-text"></i> My Entries
-                    </NavLink>
-                    <NavLink class="nav-item-custom" href="entry/new">
-                        <i class="bi bi-pencil-square"></i> New Entry
-                    </NavLink>
-                    <NavLink class="nav-item-custom" href="settings">
-                        <i class="bi bi-gear"></i> Settings
-                    </NavLink>
-                </Authorized>
-                <NotAuthorized>
-                     <NavLink class="nav-item-custom" href="login">
-                        <i class="bi bi-shield-lock"></i> Unlock
-                    </NavLink>
-                </NotAuthorized>
-            </AuthorizeView>
+            <NavLink class="nav-item-custom" href="dashboard" Match="NavLinkMatch.All">
+                <i class="bi bi-grid-1x2"></i> Dashboard
+            </NavLink>
+            <NavLink class="nav-item-custom" href="entries">
+                <i class="bi bi-journal-text"></i> My Entries
+            </NavLink>
+            <NavLink class="nav-item-custom" href="entry/new">
+                <i class="bi bi-pencil-square"></i> New Entry
+            </NavLink>
+            <NavLink class="nav-item-custom" href="calendar">
+                <i class="bi bi-calendar3"></i> Calendar
+            </NavLink>
+            <NavLink class="nav-item-custom" href="settings">
+                <i class="bi bi-gear"></i> Settings
+            </NavLink>
         </nav>
 
         <div class="sidebar-footer">
             <div class="d-flex flex-column gap-2">
-                <AuthorizeView>
-                    <Authorized>
-                         <button class="nav-item-custom border-0 bg-transparent w-100 text-start text-danger" @onclick="Logout">
-                            <i class="bi bi-lock"></i> Lock Journal
-                        </button>
-                    </Authorized>
-                </AuthorizeView>
+                <button class="nav-item-custom border-0 bg-transparent w-100 text-start" @onclick="ToggleTheme">
+                    <i class="bi @(isDark ? "bi-moon-stars" : "bi-sun")"></i> @(isDark ? "Dark Mode" : "Light Mode")
+                </button>
+                 <button class="nav-item-custom border-0 bg-transparent w-100 text-start text-danger" @onclick="LockEntries">
+                    <i class="bi bi-lock"></i> Lock Entries
+                </button>
             </div>
         </div>
     </aside>
@@ -65,16 +58,25 @@
 
 @code {
     private bool _isSidebarOpen = false;
+    private bool isDark = false;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         AuthService.OnAuthStateChanged += StateHasChanged;
+        await AuthService.InitializeAsync();
     }
 
-    private void Logout()
+    private async Task ToggleTheme()
     {
-        AuthService.Logout();
-        Nav.NavigateTo("/login");
+        isDark = !isDark;
+        var theme = isDark ? "dark" : "light";
+        await JSRuntime.InvokeVoidAsync("setTheme", theme);
+    }
+
+    private void LockEntries()
+    {
+        AuthService.LockEntries();
+        Nav.NavigateTo("/dashboard");
     }
     
     public void Dispose()

@@ -1,0 +1,44 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime JSRuntime
+
+<div @ref="editorElement" class="quill-editor-container" style="height: 300px;"></div>
+
+@code {
+    [Parameter] public string Placeholder { get; set; } = "Compose an epic...";
+    [Parameter] public string Content { get; set; } = "";
+
+    private ElementReference editorElement;
+    private bool isInitialized = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try 
+            {
+                await JSRuntime.InvokeVoidAsync("QuillFunctions.createQuill", editorElement, Placeholder);
+                if (!string.IsNullOrEmpty(Content))
+                {
+                    await JSRuntime.InvokeVoidAsync("QuillFunctions.loadQuillContent", editorElement, Content);
+                }
+                isInitialized = true;
+            }
+            catch(Exception ex) 
+            {
+                Console.WriteLine("Quill init failed: " + ex.Message);
+            }
+        }
+    }
+
+    public async Task<string> GetContentAsync()
+    {
+        if (!isInitialized) return "";
+        return await JSRuntime.InvokeAsync<string>("QuillFunctions.getQuillHTML", editorElement);
+    }
+
+    public async Task SetContentAsync(string content)
+    {
+        if (!isInitialized) return;
+        await JSRuntime.InvokeVoidAsync("QuillFunctions.loadQuillContent", editorElement, content);
+    }
+}

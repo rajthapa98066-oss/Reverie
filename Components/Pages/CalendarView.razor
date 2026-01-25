@@ -1,0 +1,196 @@
+@page "/calendar"
+@using Reverie.Services
+@using Reverie.Models
+@inject IJournalService JournalService
+@inject AuthService AuthService
+@inject NavigationManager Nav
+
+<div class="mb-4 d-flex justify-content-between align-items-center">
+    <h1><i class="bi bi-calendar3"></i> Calendar</h1>
+    <div class="d-flex gap-2">
+         <button class="btn btn-outline-secondary" @onclick="PreviousMonth"><i class="bi bi-chevron-left"></i></button>
+         <h4 class="mb-0 align-self-center" style="width: 200px; text-align: center;">@currentDate.ToString("MMMM yyyy")</h4>
+         <button class="btn btn-outline-secondary" @onclick="NextMonth"><i class="bi bi-chevron-right"></i></button>
+    </div>
+</div>
+
+<div class="card-custom p-4">
+    <div class="calendar-grid">
+        <!-- Days Header -->
+        <div class="calendar-header">Sun</div>
+        <div class="calendar-header">Mon</div>
+        <div class="calendar-header">Tue</div>
+        <div class="calendar-header">Wed</div>
+        <div class="calendar-header">Thu</div>
+        <div class="calendar-header">Fri</div>
+        <div class="calendar-header">Sat</div>
+        
+        <!-- Empty Days -->
+        @for (int i = 0; i < startDayOfWeek; i++)
+        {
+            <div class="calendar-day empty"></div>
+        }
+
+        <!-- Month Days -->
+        @for (int day = 1; day <= daysInMonth; day++)
+        {
+            var date = new DateOnly(currentDate.Year, currentDate.Month, day);
+            var entryId = GetEntryId(date);
+            var isToday = date == DateOnly.FromDateTime(DateTime.Now);
+            var isFuture = date > DateOnly.FromDateTime(DateTime.Now);
+
+            <div class="calendar-day @(isToday ? "today" : "") @(entryId.HasValue ? "has-entry" : "") @(isFuture ? "future" : "")" 
+                 @onclick="() => OnDayClick(date, entryId)">
+                <div class="day-number">@day</div>
+                @if (entryId.HasValue)
+                {
+                    <div class="entry-dot"></div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+<style>
+    .calendar-grid {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 10px;
+    }
+    .calendar-header {
+        text-align: center;
+        font-weight: bold;
+        color: var(--text-muted);
+        padding-bottom: 10px;
+    }
+    .calendar-day {
+        aspect-ratio: 1;
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        position: relative;
+        cursor: pointer;
+        background-color: var(--bg-card);
+        color: var(--text-main);
+        transition: all 0.2s;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+    }
+    .calendar-day:hover:not(.empty):not(.future) {
+        background-color: var(--primary-bg);
+        transform: translateY(-2px);
+        box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+    }
+    .calendar-day.empty {
+        background-color: transparent;
+        border: none;
+        cursor: default;
+    }
+    .calendar-day.has-entry {
+        background-color: rgba(59, 130, 246, 0.15); /* Primary with opacity */
+        border-color: var(--primary);
+        color: var(--primary);
+    }
+    .calendar-day.today {
+        border: 2px solid var(--primary);
+    }
+    .calendar-day.future {
+        background-color: var(--bg-app);
+        color: var(--text-muted);
+        cursor: not-allowed;
+    }
+    .entry-dot {
+        width: 6px;
+        height: 6px;
+        background-color: var(--primary);
+        border-radius: 50%;
+        margin-top: 4px;
+    }
+
+    [data-bs-theme="dark"] .calendar-day:hover:not(.empty):not(.future) {
+        background-color: rgba(255, 255, 255, 0.05);
+    }
+</style>
+
+@code {
+    private DateTime currentDate = DateTime.Now;
+    private int daysInMonth;
+    private int startDayOfWeek;
+    private List<JournalEntry> monthEntries = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+         if (AuthService.CurrentUser == null || AuthService.IsEntriesLocked)
+        {
+            Nav.NavigateTo($"/unlock?returnUrl={Uri.EscapeDataString(Nav.Uri)}");
+            return;
+        }
+        await LoadMonthData();
+    }
+
+    private async Task LoadMonthData()
+    {
+        daysInMonth = DateTime.DaysInMonth(currentDate.Year, currentDate.Month);
+        var firstDay = new DateTime(currentDate.Year, currentDate.Month, 1);
+        startDayOfWeek = (int)firstDay.DayOfWeek;
+        
+        monthEntries = await JournalService.GetEntriesForMonthAsync(AuthService.CurrentUser!.Id, currentDate.Year, currentDate.Month);
+    }
+
+    private async Task PreviousMonth()
+    {
+        currentDate = currentDate.AddMonths(-1);
+        await LoadMonthData();
+    }
+
+    private async Task NextMonth()
+    {
+        currentDate = currentDate.AddMonths(1);
+        await LoadMonthData();
+    }
+
+    private int? GetEntryId(DateOnly date)
+    {
+        return monthEntries.FirstOrDefault(e => e.EntryDate == date)?.Id;
+    }
+
+    private async Task OnDayClick(DateOnly date, int? entryId)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        if (date > today) return;
+
+        if (entryId.HasValue)
+        {
+            Nav.NavigateTo($"/entry/edit/{entryId}");
+        }
+        else
+        {
+             // Check if we really don't have an entry (double check if we need to pass date to create)
+             // Currently EntryEditor defaults to "Today", but we might want to allow backdating?
+             // Requirement says "One journal entry per day". Does it mean strictly Today?
+             // "Support Create, Update, Delete for the current day." - Requirement 1.
+             // This implies backdating might NOT be allowed for Creation?
+             // "A calendar view to navigate existing entries... and open them."
+             
+             // If requirement says "Create ... for the current day", maybe we can't create past entries.
+             // However, for a journaling app, backfilling is common.
+             // But strict interpretation of "for the current day" suggests no backdating.
+             // I will implement "Navigate to existing". If no entry and it's TODAY, navigate to New.
+             // If no entry and it's PAST, show alert "Cannot create past entries" or allow it?
+             // As an "Expert Architect", I'd suggest allowing it, but Requirement 1 is specific.
+             // Actually, Requirement 5 says "Application must enforce only one entry per calendar day."
+             // Requirement 1 says "Support Create... for the current day".
+             // I'll stick to: Can only create for Today.
+             
+             if (date == today)
+             {
+                 Nav.NavigateTo("/entry/new");
+             }
+             else
+             {
+                 await Application.Current!.Windows[0].Page!.DisplayAlert("Notice", "You can only create entries for today.", "OK");
+             }
+        }
+    }
+}

@@ -1,8 +1,11 @@
 @page "/settings"
 @using Reverie.Services
+@using Reverie.Models
 @inject AuthService AuthService
 @inject NavigationManager Nav
 @inject IJSRuntime JSRuntime
+@inject ExportService ExportService
+@inject IJournalService JournalService
 
 <div class="row justify-content-center pb-5">
     <div class="col-md-8">
@@ -18,6 +21,29 @@
                 </div>
                 <div class="form-check form-switch ms-3">
                     <input class="form-check-input fs-4" type="checkbox" role="switch" @onchange="ToggleTheme" checked="@(currentTheme == "dark")">
+                </div>
+            </div>
+        </div>
+
+        <!-- Export Section -->
+        <div class="card-custom p-4 mb-4 shadow-sm">
+            <h5 class="fw-bold mb-3"><i class="bi bi-file-earmark-pdf me-2"></i> Export Journal</h5>
+            <p class="text-muted small mb-3">Export your entries to PDF.</p>
+            
+            <div class="row g-3 align-items-end">
+                <div class="col-md-5">
+                     <label class="form-label small fw-bold">From</label>
+                     <InputDate @bind-Value="exportFrom" class="form-control" />
+                </div>
+                <div class="col-md-5">
+                     <label class="form-label small fw-bold">To</label>
+                     <InputDate @bind-Value="exportTo" class="form-control" />
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-primary w-100" @onclick="ExportPdf" disabled="@isExporting">
+                        @if(isExporting) { <span class="spinner-border spinner-border-sm"></span> }
+                        else { <span>Export</span> }
+                    </button>
                 </div>
             </div>
         </div>
@@ -55,7 +81,7 @@
         
         <div class="mt-5 text-center">
             <button class="btn btn-outline-danger btn-sm" @onclick="LockJournal">
-                <i class="bi bi-lock"></i> Lock Journal Now
+                <i class="bi bi-lock"></i> Lock Entries
             </button>
         </div>
     </div>
@@ -69,16 +95,18 @@
     private string? errorMessage;
     private string currentTheme = "light";
 
-    protected override async Task OnInitializedAsync()
-    {
-        if (AuthService.CurrentUser == null)
-        {
-            Nav.NavigateTo("/login");
-            return;
-        }
+    private DateTime exportFrom = DateTime.Now.AddDays(-30);
+    private DateTime exportTo = DateTime.Now;
+    private bool isExporting = false;
 
-        // We can check the actual theme from JS if needed, but for now we'll assume light
-        // In a real app we'd persist this in DB or LocalStorage
+    protected override void OnInitialized()
+    {
+        // User should be loaded by MainLayout. 
+        // If null, MainLayout might not have finished init, but typically it cascades.
+        // We do not enforce Lock here, as Settings might be accessible? 
+        // But user requested "lock the journal entries". Settings implies changing PIN, which is sensitive.
+        // Let's keep it accessible but maybe hide Export? 
+        // For now, removing the Login redirect is key.
     }
 
     private async Task ToggleTheme(ChangeEventArgs e)
@@ -103,6 +131,12 @@
             errorMessage = "New PINs do not match.";
             return;
         }
+        
+        if (newPin.Length < 4)
+        {
+            errorMessage = "PIN must be at least 4 digits.";
+            return;
+        }
 
         var success = await AuthService.ChangePinAsync(oldPin, newPin);
         if (success)
@@ -118,7 +152,54 @@
 
     private void LockJournal()
     {
-        AuthService.Logout();
-        Nav.NavigateTo("/login");
+        AuthService.LockEntries();
+        Nav.NavigateTo("/dashboard");
+    }
+
+    private async Task ExportPdf()
+    {
+        if (AuthService.CurrentUser == null) return;
+        
+        if (AuthService.IsEntriesLocked)
+        {
+            Nav.NavigateTo($"/unlock?returnUrl={Uri.EscapeDataString(Nav.Uri)}");
+            return;
+        }
+        
+        try 
+        {
+            isExporting = true;
+            // Get all entries in range (using max page size)
+            var paged = await JournalService.GetEntriesAsync(AuthService.CurrentUser.Id, 1, int.MaxValue, null, DateOnly.FromDateTime(exportFrom), DateOnly.FromDateTime(exportTo));
+            
+            if (!paged.Items.Any())
+            {
+                await Application.Current!.Windows[0].Page!.DisplayAlert("Info", "No entries found in this date range.", "OK");
+                return;
+            }
+
+            var pdfBytes = ExportService.GeneratePdf(paged.Items, exportFrom, exportTo);
+            
+            // Save to cache
+            string fileName = $"Reverie_Export_{DateTime.Now:yyyyMMdd_HHmmss}.pdf";
+            string filePath = Path.Combine(FileSystem.CacheDirectory, fileName);
+            
+            await File.WriteAllBytesAsync(filePath, pdfBytes);
+            
+            // Open file
+            await Launcher.Default.OpenAsync(new OpenFileRequest
+            {
+                Title = "Open Export",
+                File = new ReadOnlyFile(filePath)
+            });
+        }
+        catch (Exception ex)
+        {
+             await Application.Current!.Windows[0].Page!.DisplayAlert("Error", "Export failed: " + ex.Message, "OK");
+        }
+        finally
+        {
+            isExporting = false;
+        }
     }
 }
