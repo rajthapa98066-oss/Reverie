@@ -61,17 +61,65 @@
                 <div class="alert alert-danger">@securityErrorMessage</div>
             }
 
-            <div class="mb-3">
-                <label class="form-label small text-muted text-uppercase fw-bold">Security Question</label>
-                <input type="text" class="form-control" @bind="securityQuestion" placeholder="e.g., What is your favorite color?" />
-            </div>
+            @if (showSecurityVerification && !string.IsNullOrEmpty(AuthService.CurrentUser?.SecurityQuestion))
+            {
+                <!-- Verification Form -->
+                <div class="alert alert-info mb-3">
+                    <strong>Verification Required</strong><br/>
+                    Please answer your security question to proceed with the update.
+                </div>
 
-            <div class="mb-4">
-                <label class="form-label small text-muted text-uppercase fw-bold">Answer</label>
-                <input type="text" class="form-control" @bind="securityAnswer" placeholder="Your answer" />
-            </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">@AuthService.CurrentUser?.SecurityQuestion</label>
+                    <input type="text" class="form-control" @bind="verificationAnswer" placeholder="Your answer" />
+                </div>
 
-            <button class="btn btn-primary px-4" @onclick="SetSecurityQuestion">@(string.IsNullOrEmpty(AuthService.CurrentUser?.SecurityQuestion) ? "Set" : "Update") Security Question</button>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-primary px-4" @onclick="VerifySecurityAnswer">Verify</button>
+                    <button class="btn btn-outline-secondary px-4" @onclick="() => CancelSecurityVerification()">Cancel</button>
+                </div>
+            }
+            else if (securityVerificationSuccess)
+            {
+                <!-- Update Form (after successful verification) -->
+                <div class="alert alert-success mb-3">
+                    <strong>Verified!</strong> You can now update your security question.
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small text-muted text-uppercase fw-bold">New Security Question</label>
+                    <input type="text" class="form-control" @bind="securityQuestion" placeholder="e.g., What is your favorite color?" />
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label small text-muted text-uppercase fw-bold">New Answer</label>
+                    <input type="text" class="form-control" @bind="securityAnswer" placeholder="Your answer" />
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button class="btn btn-primary px-4" @onclick="UpdateSecurityQuestion">Update Security Question</button>
+                    <button class="btn btn-outline-secondary px-4" @onclick="() => CancelSecurityVerification()">Cancel</button>
+                </div>
+            }
+            else
+            {
+                <!-- Initial Form (set or update without verification yet) -->
+                <div class="mb-3">
+                    <label class="form-label small text-muted text-uppercase fw-bold">@(string.IsNullOrEmpty(AuthService.CurrentUser?.SecurityQuestion) ? "Security Question" : "Current Question")</label>
+                    @if (!string.IsNullOrEmpty(AuthService.CurrentUser?.SecurityQuestion))
+                    {
+                        <p class="form-text text-muted mb-2">@AuthService.CurrentUser.SecurityQuestion</p>
+                    }
+                    <input type="text" class="form-control" @bind="securityQuestion" placeholder="e.g., What is your favorite color?" />
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label small text-muted text-uppercase fw-bold">Answer</label>
+                    <input type="text" class="form-control" @bind="securityAnswer" placeholder="Your answer" />
+                </div>
+
+                <button class="btn btn-primary px-4" @onclick="SetSecurityQuestion">@(string.IsNullOrEmpty(AuthService.CurrentUser?.SecurityQuestion) ? "Set" : "Update") Security Question</button>
+            }
         </div>
 
         <!-- PIN Management Section -->
@@ -161,6 +209,9 @@
     private string securityAnswer = "";
     private string? securitySuccessMessage;
     private string? securityErrorMessage;
+    private bool showSecurityVerification = false;
+    private bool securityVerificationSuccess = false;
+    private string verificationAnswer = "";
 
     // PIN Reset fields
     private bool showForgotPinFlow = false;
@@ -193,6 +244,13 @@
         securitySuccessMessage = null;
         securityErrorMessage = null;
 
+        // If a security question already exists, require verification before update
+        if (!string.IsNullOrEmpty(AuthService.CurrentUser?.SecurityQuestion) && !securityVerificationSuccess)
+        {
+            showSecurityVerification = true;
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(securityQuestion) || string.IsNullOrWhiteSpace(securityAnswer))
         {
             securityErrorMessage = "Both question and answer are required.";
@@ -202,14 +260,54 @@
         var success = await AuthService.SetSecurityQuestionAsync(securityQuestion, securityAnswer);
         if (success)
         {
-            securitySuccessMessage = "Security question set successfully!";
+            securitySuccessMessage = "Security question updated successfully!";
             securityQuestion = "";
             securityAnswer = "";
+            CancelSecurityVerification();
         }
         else
         {
-            securityErrorMessage = "Failed to set security question.";
+            securityErrorMessage = "Failed to update security question.";
         }
+    }
+
+    private async Task VerifySecurityAnswer()
+    {
+        securityErrorMessage = null;
+
+        if (string.IsNullOrWhiteSpace(verificationAnswer))
+        {
+            securityErrorMessage = "Please enter your answer.";
+            return;
+        }
+
+        var isValid = await AuthService.ValidateSecurityAnswerAsync(verificationAnswer);
+        if (isValid)
+        {
+            securityVerificationSuccess = true;
+            showSecurityVerification = false;
+            verificationAnswer = "";
+        }
+        else
+        {
+            securityErrorMessage = "Incorrect answer. Please try again.";
+            verificationAnswer = "";
+        }
+    }
+
+    private void UpdateSecurityQuestion()
+    {
+        SetSecurityQuestion();
+    }
+
+    private void CancelSecurityVerification()
+    {
+        showSecurityVerification = false;
+        securityVerificationSuccess = false;
+        verificationAnswer = "";
+        securityQuestion = "";
+        securityAnswer = "";
+        securityErrorMessage = null;
     }
 
     private async Task ChangePin()
