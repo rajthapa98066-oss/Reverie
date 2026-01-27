@@ -154,7 +154,7 @@ namespace Reverie.Services
         {
             return await _context.JournalEntries
                 .Where(e => e.UserId == userId && e.EntryDate.Year == year && e.EntryDate.Month == month)
-                .Select(e => new JournalEntry { Id = e.Id, EntryDate = e.EntryDate }) // Minimal select for calendar
+                .Include(e => e.Moods).ThenInclude(m => m.Mood)
                 .ToListAsync();
         }
 

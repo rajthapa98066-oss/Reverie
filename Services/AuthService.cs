@@ -122,6 +122,44 @@ namespace Reverie.Services
             return true;
         }
 
+        public async Task<bool> SetSecurityQuestionAsync(string question, string answer)
+        {
+            if (CurrentUser == null) return false;
+
+            using var hmac = new HMACSHA512();
+            CurrentUser.SecurityQuestion = question;
+            CurrentUser.SecurityAnswerHash = Convert.ToBase64String(hmac.ComputeHash(Encoding.UTF8.GetBytes(answer.ToLower().Trim())));
+            CurrentUser.SecurityAnswerSalt = Convert.ToBase64String(hmac.Key);
+
+            _context.Users.Update(CurrentUser);
+            await _context.SaveChangesAsync();
+            return true;
+        }
+
+        public async Task<bool> ValidateSecurityAnswerAsync(string answer)
+        {
+            if (CurrentUser == null || string.IsNullOrEmpty(CurrentUser.SecurityAnswerHash) || string.IsNullOrEmpty(CurrentUser.SecurityAnswerSalt))
+                return false;
+
+            using var hmac = new HMACSHA512(Convert.FromBase64String(CurrentUser.SecurityAnswerSalt));
+            var computedHash = Convert.ToBase64String(hmac.ComputeHash(Encoding.UTF8.GetBytes(answer.ToLower().Trim())));
+
+            return computedHash == CurrentUser.SecurityAnswerHash;
+        }
+
+        public async Task<bool> ResetPinWithSecurityAnswerAsync(string answer, string newPin)
+        {
+            if (!await ValidateSecurityAnswerAsync(answer)) return false;
+
+            using var hmacNew = new HMACSHA512();
+            CurrentUser!.PasswordHash = Convert.ToBase64String(hmacNew.ComputeHash(Encoding.UTF8.GetBytes(newPin)));
+            CurrentUser.PasswordSalt = Convert.ToBase64String(hmacNew.Key);
+
+            _context.Users.Update(CurrentUser);
+            await _context.SaveChangesAsync();
+            return true;
+        }
+
 
 
         private async Task<User> RegisterAsync(string username, string pin)

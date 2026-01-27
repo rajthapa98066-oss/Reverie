@@ -49,8 +49,41 @@
         </div>
 
         <!-- Security Section -->
+        <div class="card-custom p-4 shadow-sm mb-4">
+            <h5 class="fw-bold mb-4"><i class="bi bi-shield-lock me-2"></i> Security Question</h5>
+            
+            @if (!string.IsNullOrEmpty(securitySuccessMessage))
+            {
+                <div class="alert alert-success">@securitySuccessMessage</div>
+            }
+            @if (!string.IsNullOrEmpty(securityErrorMessage))
+            {
+                <div class="alert alert-danger">@securityErrorMessage</div>
+            }
+
+            @if (!string.IsNullOrEmpty(AuthService.CurrentUser?.SecurityQuestion))
+            {
+                <div class="alert alert-info">
+                    <strong>Current Question:</strong> @AuthService.CurrentUser.SecurityQuestion
+                </div>
+            }
+
+            <div class="mb-3">
+                <label class="form-label small text-muted text-uppercase fw-bold">Security Question</label>
+                <input type="text" class="form-control" @bind="securityQuestion" placeholder="e.g., What is your favorite color?" />
+            </div>
+
+            <div class="mb-4">
+                <label class="form-label small text-muted text-uppercase fw-bold">Answer</label>
+                <input type="text" class="form-control" @bind="securityAnswer" placeholder="Your answer" />
+            </div>
+
+            <button class="btn btn-primary px-4" @onclick="SetSecurityQuestion">@(string.IsNullOrEmpty(AuthService.CurrentUser?.SecurityQuestion) ? "Set" : "Update") Security Question</button>
+        </div>
+
+        <!-- PIN Management Section -->
         <div class="card-custom p-4 shadow-sm">
-            <h5 class="fw-bold mb-4"><i class="bi bi-shield-lock me-2"></i> Security</h5>
+            <h5 class="fw-bold mb-4"><i class="bi bi-key me-2"></i> PIN Management</h5>
             
             @if (!string.IsNullOrEmpty(successMessage))
             {
@@ -61,22 +94,57 @@
                 <div class="alert alert-danger">@errorMessage</div>
             }
 
-            <div class="mb-3">
-                <label class="form-label small text-muted text-uppercase fw-bold">Current PIN</label>
-                <input type="password" class="form-control" @bind="oldPin" placeholder="••••" maxlength="6" />
-            </div>
+            @if (!showForgotPinFlow)
+            {
+                <div class="mb-3">
+                    <label class="form-label small text-muted text-uppercase fw-bold">Current PIN</label>
+                    <input type="password" class="form-control" @bind="oldPin" placeholder="••••" maxlength="6" />
+                </div>
 
-            <div class="mb-3">
-                <label class="form-label small text-muted text-uppercase fw-bold">New PIN</label>
-                <input type="password" class="form-control" @bind="newPin" placeholder="••••" maxlength="6" />
-            </div>
+                <div class="mb-3">
+                    <label class="form-label small text-muted text-uppercase fw-bold">New PIN</label>
+                    <input type="password" class="form-control" @bind="newPin" placeholder="••••" maxlength="6" />
+                </div>
 
-            <div class="mb-4">
-                <label class="form-label small text-muted text-uppercase fw-bold">Confirm New PIN</label>
-                <input type="password" class="form-control" @bind="confirmPin" placeholder="••••" maxlength="6" />
-            </div>
+                <div class="mb-4">
+                    <label class="form-label small text-muted text-uppercase fw-bold">Confirm New PIN</label>
+                    <input type="password" class="form-control" @bind="confirmPin" placeholder="••••" maxlength="6" />
+                </div>
 
-            <button class="btn btn-primary px-4" @onclick="ChangePin">Update PIN</button>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-primary px-4" @onclick="ChangePin">Update PIN</button>
+                    @if (!string.IsNullOrEmpty(AuthService.CurrentUser?.SecurityQuestion))
+                    {
+                        <button class="btn btn-outline-secondary" @onclick="() => showForgotPinFlow = true">Forgot PIN?</button>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="alert alert-warning">
+                    <strong>Reset PIN using Security Question</strong>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">@AuthService.CurrentUser?.SecurityQuestion</label>
+                    <input type="text" class="form-control" @bind="resetSecurityAnswer" placeholder="Your answer" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small text-muted text-uppercase fw-bold">New PIN</label>
+                    <input type="password" class="form-control" @bind="resetNewPin" placeholder="••••" maxlength="6" />
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label small text-muted text-uppercase fw-bold">Confirm New PIN</label>
+                    <input type="password" class="form-control" @bind="resetConfirmPin" placeholder="••••" maxlength="6" />
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button class="btn btn-primary px-4" @onclick="ResetPinWithSecurityAnswer">Reset PIN</button>
+                    <button class="btn btn-outline-secondary" @onclick="() => showForgotPinFlow = false">Cancel</button>
+                </div>
+            }
         </div>
         
         <div class="mt-5 text-center">
@@ -94,6 +162,18 @@
     private string? successMessage;
     private string? errorMessage;
     private string currentTheme = "light";
+
+    // Security Question fields
+    private string securityQuestion = "";
+    private string securityAnswer = "";
+    private string? securitySuccessMessage;
+    private string? securityErrorMessage;
+
+    // PIN Reset fields
+    private bool showForgotPinFlow = false;
+    private string resetSecurityAnswer = "";
+    private string resetNewPin = "";
+    private string resetConfirmPin = "";
 
     private DateTime exportFrom = DateTime.Now.AddDays(-30);
     private DateTime exportTo = DateTime.Now;
@@ -113,6 +193,30 @@
     {
         currentTheme = (bool)e.Value! ? "dark" : "light";
         await JSRuntime.InvokeVoidAsync("setTheme", currentTheme);
+    }
+
+    private async Task SetSecurityQuestion()
+    {
+        securitySuccessMessage = null;
+        securityErrorMessage = null;
+
+        if (string.IsNullOrWhiteSpace(securityQuestion) || string.IsNullOrWhiteSpace(securityAnswer))
+        {
+            securityErrorMessage = "Both question and answer are required.";
+            return;
+        }
+
+        var success = await AuthService.SetSecurityQuestionAsync(securityQuestion, securityAnswer);
+        if (success)
+        {
+            securitySuccessMessage = "Security question set successfully!";
+            securityQuestion = "";
+            securityAnswer = "";
+        }
+        else
+        {
+            securityErrorMessage = "Failed to set security question.";
+        }
     }
 
     private async Task ChangePin()
@@ -147,6 +251,42 @@
         else
         {
             errorMessage = "Incorrect current PIN.";
+        }
+    }
+
+    private async Task ResetPinWithSecurityAnswer()
+    {
+        successMessage = null;
+        errorMessage = null;
+
+        if (string.IsNullOrWhiteSpace(resetSecurityAnswer) || string.IsNullOrWhiteSpace(resetNewPin))
+        {
+            errorMessage = "All fields are required.";
+            return;
+        }
+
+        if (resetNewPin != resetConfirmPin)
+        {
+            errorMessage = "New PINs do not match.";
+            return;
+        }
+
+        if (resetNewPin.Length < 4)
+        {
+            errorMessage = "PIN must be at least 4 digits.";
+            return;
+        }
+
+        var success = await AuthService.ResetPinWithSecurityAnswerAsync(resetSecurityAnswer, resetNewPin);
+        if (success)
+        {
+            successMessage = "PIN reset successfully!";
+            showForgotPinFlow = false;
+            resetSecurityAnswer = resetNewPin = resetConfirmPin = "";
+        }
+        else
+        {
+            errorMessage = "Incorrect security answer.";
         }
     }
 

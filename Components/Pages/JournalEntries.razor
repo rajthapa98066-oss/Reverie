@@ -85,8 +85,8 @@ else
                              <span class="badge bg-light text-dark border mb-2">@item.Category</span>
                         }
 
-                        <div class="card-text text-truncate" style="max-height: 100px;">
-                            @((MarkupString)item.ContentMarkdown)
+                        <div class="card-text text-muted" style="max-height: 100px; overflow: hidden;">
+                            @GetPreviewText(item.ContentMarkdown)
                         </div>
                         
                         <div class="d-flex gap-2 mt-2">
@@ -215,5 +215,22 @@ else
             await JournalService.DeleteEntryAsync(id, AuthService.CurrentUser!.Id);
             await LoadEntries();
         }
+    }
+
+    private string GetPreviewText(string content)
+    {
+        if (string.IsNullOrWhiteSpace(content)) return "No content.";
+        
+        // Strip HTML tags
+        var plain = System.Text.RegularExpressions.Regex.Replace(content, "<.*?>", string.Empty);
+        
+        // Decode HTML entities (e.g. &nbsp;, &lt;)
+        plain = System.Net.WebUtility.HtmlDecode(plain);
+        
+        if (plain.Length > 200)
+        {
+            return plain.Substring(0, 200) + "...";
+        }
+        return plain;
     }
 }

@@ -6,63 +6,146 @@
 @inject NavigationManager Nav
 @inject IJSRuntime JSRuntime
 
-<div class="mb-4 d-flex justify-content-between align-items-center">
-    <h1><i class="bi bi-calendar3"></i> Calendar</h1>
-    <div class="d-flex gap-2">
-         <button class="btn btn-outline-secondary" @onclick="PreviousMonth"><i class="bi bi-chevron-left"></i></button>
-         <h4 class="mb-0 align-self-center" style="width: 200px; text-align: center;">@currentDate.ToString("MMMM yyyy")</h4>
-         <button class="btn btn-outline-secondary" @onclick="NextMonth"><i class="bi bi-chevron-right"></i></button>
-    </div>
-</div>
+<div class="calendar-layout">
+    <!-- Left Column: Calendar -->
+    <div class="calendar-section">
+        <div class="mb-4 d-flex justify-content-between align-items-center">
+            <h1><i class="bi bi-calendar3"></i> Calendar</h1>
+            <div class="d-flex gap-2">
+                 <button class="btn btn-outline-secondary" @onclick="PreviousMonth"><i class="bi bi-chevron-left"></i></button>
+                 <h4 class="mb-0 align-self-center" style="min-width: 180px; text-align: center;">@currentDate.ToString("MMMM yyyy")</h4>
+                 <button class="btn btn-outline-secondary" @onclick="NextMonth"><i class="bi bi-chevron-right"></i></button>
+            </div>
+        </div>
 
-<div class="card-custom p-4">
-    <div class="calendar-grid">
-        <!-- Days Header -->
-        <div class="calendar-header">Sun</div>
-        <div class="calendar-header">Mon</div>
-        <div class="calendar-header">Tue</div>
-        <div class="calendar-header">Wed</div>
-        <div class="calendar-header">Thu</div>
-        <div class="calendar-header">Fri</div>
-        <div class="calendar-header">Sat</div>
-        
-        <!-- Empty Days -->
-        @for (int i = 0; i < startDayOfWeek; i++)
-        {
-            <div class="calendar-day empty"></div>
-        }
-
-        <!-- Month Days -->
-        @for (int day = 1; day <= daysInMonth; day++)
-        {
-            var date = new DateOnly(currentDate.Year, currentDate.Month, day);
-            var entryId = GetEntryId(date);
-            var isToday = date == DateOnly.FromDateTime(DateTime.Now);
-            var isFuture = date > DateOnly.FromDateTime(DateTime.Now);
-
-            <div class="calendar-day @(isToday ? "today" : "") @(entryId.HasValue ? "has-entry" : "") @(isFuture ? "future" : "")" 
-                 @onclick="() => OnDayClick(date, entryId)">
-                <div class="day-number">@day</div>
-                @if (entryId.HasValue)
+        <div class="card-custom p-4">
+            <div class="calendar-grid">
+                <!-- Days Header -->
+                <div class="calendar-header">Sun</div>
+                <div class="calendar-header">Mon</div>
+                <div class="calendar-header">Tue</div>
+                <div class="calendar-header">Wed</div>
+                <div class="calendar-header">Thu</div>
+                <div class="calendar-header">Fri</div>
+                <div class="calendar-header">Sat</div>
+                
+                <!-- Empty Days -->
+                @for (int i = 0; i < startDayOfWeek; i++)
                 {
-                    <div class="entry-dot"></div>
+                    <div class="calendar-day empty"></div>
+                }
+
+                <!-- Month Days -->
+                @for (int day = 1; day <= daysInMonth; day++)
+                {
+                    var date = new DateOnly(currentDate.Year, currentDate.Month, day);
+                    var entry = GetEntry(date);
+                    var isToday = date == DateOnly.FromDateTime(DateTime.Now);
+                    var isFuture = date > DateOnly.FromDateTime(DateTime.Now);
+                    var isSelected = selectedDate == date;
+
+                    <div class="calendar-day @(isToday ? "today" : "") @(entry != null ? "has-entry" : "") @(isSelected ? "selected" : "") @(isFuture ? "future" : "")" 
+                         @onclick="() => OnDayClick(date)">
+                        <div class="day-number">@day</div>
+                        @if (entry != null)
+                        {
+                            <div class="entry-dot"></div>
+                        }
+                    </div>
                 }
             </div>
-        }
+        </div>
+    </div>
+
+    <!-- Right Column: Selected Entry Details -->
+    <div class="details-section">
+        <div class="card-custom p-4 h-100 sticky-details">
+            <h4 class="fw-bold mb-3 border-bottom pb-2">@selectedDate.ToString("D")</h4>
+            
+            @if (selectedEntry != null)
+            {
+                <div class="d-flex flex-column h-100">
+                    <div class="mb-3">
+                        <small class="text-uppercase text-muted fw-bold" style="font-size: 0.7rem;">Title</small>
+                        <h5 class="fw-bold mt-1">@(string.IsNullOrEmpty(selectedEntry.Title) ? "Untitled Entry" : selectedEntry.Title)</h5>
+                    </div>
+
+                    @if (selectedEntry.Moods.Any())
+                    {
+                        <div class="mb-3">
+                            <small class="text-uppercase text-muted fw-bold" style="font-size: 0.7rem;">Moods</small>
+                            <div class="d-flex flex-wrap gap-1 mt-1">
+                                @foreach (var mood in selectedEntry.Moods)
+                                {
+                                    <span class="badge bg-light text-dark border">
+                                        @mood.Mood.Name
+                                    </span>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    <div class="mb-4 flex-grow-1 overflow-auto" style="max-height: 300px;">
+                        <small class="text-uppercase text-muted fw-bold" style="font-size: 0.7rem;">Preview</small>
+                        <p class="mt-1 text-muted">
+                            @GetPreviewText(selectedEntry.ContentMarkdown)
+                        </p>
+                    </div>
+
+                    <div class="mt-auto">
+                        <button class="btn btn-primary-custom w-100 mb-2" @onclick="() => OpenEntry(selectedEntry.Id)">
+                            <i class="bi bi-pencil-square me-2"></i> View & Edit Full Entry
+                        </button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="d-flex flex-column align-items-center justify-content-center h-100 text-center text-muted">
+                    <i class="bi bi-journal-x" style="font-size: 3rem; opacity: 0.5;"></i>
+                    <p class="mt-3">No journal entry for this day.</p>
+                    
+                    @if (selectedDate == DateOnly.FromDateTime(DateTime.Now))
+                    {
+                        <button class="btn btn-primary-custom mt-3" @onclick="CreateEntry">
+                            <i class="bi bi-plus-lg me-2"></i> Create New Entry
+                        </button>
+                    }
+                    else if (selectedDate > DateOnly.FromDateTime(DateTime.Now))
+                    {
+                        <p class="small">You cannot write entries for the future.</p>
+                    }
+                </div>
+            }
+        </div>
     </div>
 </div>
 
 <style>
+    .calendar-layout {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 1.5rem;
+    }
+
+    /* Desktop View */
+    @@media (min-width: 992px) {
+        .calendar-layout {
+            grid-template-columns: 2fr 1fr;
+        }
+    }
+
     .calendar-grid {
         display: grid;
         grid-template-columns: repeat(7, 1fr);
-        gap: 10px;
+        gap: 8px;
     }
     .calendar-header {
         text-align: center;
         font-weight: bold;
         color: var(--text-muted);
         padding-bottom: 10px;
+        font-size: 0.9rem;
     }
     .calendar-day {
         aspect-ratio: 1;
@@ -77,11 +160,16 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
+        font-size: 0.9rem;
     }
     .calendar-day:hover:not(.empty):not(.future) {
         background-color: var(--primary-bg);
         transform: translateY(-2px);
         box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+    }
+    .calendar-day.selected {
+        border: 2px solid var(--primary);
+        background-color: var(--primary-bg);
     }
     .calendar-day.empty {
         background-color: transparent;
@@ -89,36 +177,55 @@
         cursor: default;
     }
     .calendar-day.has-entry {
-        background-color: rgba(59, 130, 246, 0.15); /* Primary with opacity */
-        border-color: var(--primary);
+        background-color: rgba(99, 102, 241, 0.05); /* Very subtle tint */
+    }
+    .calendar-day.has-entry .day-number {
+        font-weight: 700;
         color: var(--primary);
     }
     .calendar-day.today {
-        border: 2px solid var(--primary);
+        background-color: var(--bg-card);
+    }
+    .calendar-day.today .day-number {
+        background-color: var(--primary);
+        color: white;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
     }
     .calendar-day.future {
         background-color: var(--bg-app);
         color: var(--text-muted);
         cursor: not-allowed;
+        opacity: 0.7;
     }
     .entry-dot {
-        width: 6px;
-        height: 6px;
-        background-color: var(--primary);
+        width: 5px;
+        height: 5px;
+        background-color: var(--secondary); /* Green dot for success/done */
         border-radius: 50%;
         margin-top: 4px;
     }
 
-    [data-bs-theme="dark"] .calendar-day:hover:not(.empty):not(.future) {
-        background-color: rgba(255, 255, 255, 0.05);
+    .sticky-details {
+        position: -webkit-sticky;
+        position: sticky;
+        top: 2rem;
     }
 </style>
 
 @code {
     private DateTime currentDate = DateTime.Now;
+    private DateOnly selectedDate = DateOnly.FromDateTime(DateTime.Now);
     private int daysInMonth;
     private int startDayOfWeek;
     private List<JournalEntry> monthEntries = new();
+    
+    // Computed property for the selected entry
+    private JournalEntry? selectedEntry => GetEntry(selectedDate);
 
     protected override async Task OnInitializedAsync()
     {
@@ -136,6 +243,7 @@
         var firstDay = new DateTime(currentDate.Year, currentDate.Month, 1);
         startDayOfWeek = (int)firstDay.DayOfWeek;
         
+        // Includes Moods to show in side panel
         monthEntries = await JournalService.GetEntriesForMonthAsync(AuthService.CurrentUser!.Id, currentDate.Year, currentDate.Month);
     }
 
@@ -151,47 +259,41 @@
         await LoadMonthData();
     }
 
-    private int? GetEntryId(DateOnly date)
+    private JournalEntry? GetEntry(DateOnly date)
     {
-        return monthEntries.FirstOrDefault(e => e.EntryDate == date)?.Id;
+        return monthEntries.FirstOrDefault(e => e.EntryDate == date);
     }
 
-    private async Task OnDayClick(DateOnly date, int? entryId)
+    private void OnDayClick(DateOnly date)
     {
-        var today = DateOnly.FromDateTime(DateTime.Now);
-        if (date > today) return;
+        if (date > DateOnly.FromDateTime(DateTime.Now)) return;
+        selectedDate = date;
+    }
 
-        if (entryId.HasValue)
+    private void OpenEntry(int entryId)
+    {
+        Nav.NavigateTo($"/entry/edit/{entryId}");
+    }
+
+    private void CreateEntry()
+    {
+        Nav.NavigateTo("/entry/new");
+    }
+
+    private string GetPreviewText(string content)
+    {
+        if (string.IsNullOrWhiteSpace(content)) return "No content.";
+        
+        // Strip HTML tags
+        var plain = System.Text.RegularExpressions.Regex.Replace(content, "<.*?>", string.Empty);
+        
+        // Decode HTML entities (e.g. &nbsp;, &lt;)
+        plain = System.Net.WebUtility.HtmlDecode(plain);
+        
+        if (plain.Length > 150)
         {
-            Nav.NavigateTo($"/entry/edit/{entryId}");
+            return plain.Substring(0, 150) + "...";
         }
-        else
-        {
-             // Check if we really don't have an entry (double check if we need to pass date to create)
-             // Currently EntryEditor defaults to "Today", but we might want to allow backdating?
-             // Requirement says "One journal entry per day". Does it mean strictly Today?
-             // "Support Create, Update, Delete for the current day." - Requirement 1.
-             // This implies backdating might NOT be allowed for Creation?
-             // "A calendar view to navigate existing entries... and open them."
-             
-             // If requirement says "Create ... for the current day", maybe we can't create past entries.
-             // However, for a journaling app, backfilling is common.
-             // But strict interpretation of "for the current day" suggests no backdating.
-             // I will implement "Navigate to existing". If no entry and it's TODAY, navigate to New.
-             // If no entry and it's PAST, show alert "Cannot create past entries" or allow it?
-             // As an "Expert Architect", I'd suggest allowing it, but Requirement 1 is specific.
-             // Actually, Requirement 5 says "Application must enforce only one entry per calendar day."
-             // Requirement 1 says "Support Create... for the current day".
-             // I'll stick to: Can only create for Today.
-             
-             if (date == today)
-             {
-                 Nav.NavigateTo("/entry/new");
-             }
-             else
-             {
-                 await JSRuntime.InvokeVoidAsync("alert", "You can only create entries for today.");
-             }
-        }
+        return plain;
     }
 }

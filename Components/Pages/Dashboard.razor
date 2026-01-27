@@ -190,7 +190,7 @@ else if (vm != null)
         {
             if (AuthService.CurrentUser == null)
             {
-                Nav.NavigateTo("/login");
+                Nav.NavigateTo($"/unlock?returnUrl={Uri.EscapeDataString(Nav.Uri)}");
                 return;
             }
 
