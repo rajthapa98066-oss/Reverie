@@ -136,15 +136,15 @@ namespace Reverie.Services
             return true;
         }
 
-        public async Task<bool> ValidateSecurityAnswerAsync(string answer)
+        public Task<bool> ValidateSecurityAnswerAsync(string answer)
         {
             if (CurrentUser == null || string.IsNullOrEmpty(CurrentUser.SecurityAnswerHash) || string.IsNullOrEmpty(CurrentUser.SecurityAnswerSalt))
-                return false;
+                return Task.FromResult(false);
 
             using var hmac = new HMACSHA512(Convert.FromBase64String(CurrentUser.SecurityAnswerSalt));
             var computedHash = Convert.ToBase64String(hmac.ComputeHash(Encoding.UTF8.GetBytes(answer.ToLower().Trim())));
 
-            return computedHash == CurrentUser.SecurityAnswerHash;
+            return Task.FromResult(computedHash == CurrentUser.SecurityAnswerHash);
         }
 
         public async Task<bool> ResetPinWithSecurityAnswerAsync(string answer, string newPin)

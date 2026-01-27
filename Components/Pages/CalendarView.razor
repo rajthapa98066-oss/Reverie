@@ -78,7 +78,7 @@
                                 @foreach (var mood in selectedEntry.Moods)
                                 {
                                     <span class="badge bg-light text-dark border">
-                                        @mood.Mood.Name
+                                        @mood.Mood?.Name
                                     </span>
                                 }
                             </div>

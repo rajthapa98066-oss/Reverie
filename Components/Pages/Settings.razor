@@ -61,13 +61,6 @@
                 <div class="alert alert-danger">@securityErrorMessage</div>
             }
 
-            @if (!string.IsNullOrEmpty(AuthService.CurrentUser?.SecurityQuestion))
-            {
-                <div class="alert alert-info">
-                    <strong>Current Question:</strong> @AuthService.CurrentUser.SecurityQuestion
-                </div>
-            }
-
             <div class="mb-3">
                 <label class="form-label small text-muted text-uppercase fw-bold">Security Question</label>
                 <input type="text" class="form-control" @bind="securityQuestion" placeholder="e.g., What is your favorite color?" />
