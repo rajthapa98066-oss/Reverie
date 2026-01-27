@@ -1,0 +1,223 @@
+@page "/entry/view/{Id:int}"
+@using Reverie.Services
+@using Reverie.Models
+@inject IJournalService JournalService
+@inject AuthService AuthService
+@inject NavigationManager Nav
+@inject IJSRuntime JSRuntime
+
+<div class="row justify-content-center pb-5">
+    <div class="col-md-9 col-lg-8">
+        
+        <!-- Navigation & Actions -->
+        <div class="d-flex justify-content-between align-items-center mb-5">
+            <button class="btn btn-link text-decoration-none text-muted p-0" @onclick="GoBack">
+                <i class="bi bi-arrow-left me-2"></i> Back to Journal
+            </button>
+            
+            @if (entry?.EntryDate == DateOnly.FromDateTime(DateTime.Now))
+            {
+                <button class="btn btn-outline-primary px-4 rounded-pill" @onclick="GoToEdit">
+                    <i class="bi bi-pencil me-2"></i> Edit Entry
+                </button>
+            }
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="d-flex justify-content-center py-5">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+            </div>
+        }
+        else if (entry == null)
+        {
+            <div class="alert alert-danger">Entry not found.</div>
+        }
+        else
+        {
+            <article class="entry-view-card shadow-sm">
+                <!-- Header -->
+                <header class="mb-5 text-center">
+                    <div class="entry-meta mb-2">
+                        <span class="badge bg-light text-muted border px-3 py-2 rounded-pill">
+                            <i class="bi bi-calendar-event me-2"></i> @entry.EntryDate.ToString("dddd, MMMM d, yyyy")
+                        </span>
+                        @if (!string.IsNullOrEmpty(entry.Category))
+                        {
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill ms-2">
+                                <i class="bi bi-tag me-1"></i> @entry.Category
+                            </span>
+                        }
+                    </div>
+                    <h1 class="display-4 fw-bold text-dark mb-4">@(string.IsNullOrEmpty(entry.Title) ? "Untitled Entry" : entry.Title)</h1>
+                    
+                    <div class="d-flex justify-content-center gap-2 flex-wrap mb-4">
+                        @foreach (var mood in entry.Moods)
+                        {
+                            <span class="mood-badge @(mood.Type == MoodType.Primary ? "primary" : "secondary")">
+                                @GetMoodIcon(mood.Mood?.Name ?? "") @mood.Mood?.Name
+                            </span>
+                        }
+                    </div>
+                </header>
+
+                <hr class="my-5 opacity-10">
+
+                <!-- Content -->
+                <div class="entry-content-body">
+                    @((MarkupString)entry.ContentMarkdown)
+                </div>
+
+                <!-- Footer Tags -->
+                @if (entry.Tags.Any())
+                {
+                    <div class="mt-5 pt-5 border-top">
+                        <div class="d-flex gap-2 flex-wrap">
+                            @foreach (var tag in entry.Tags)
+                            {
+                                <span class="badge bg-light text-secondary border px-3 py-2 rounded-pill">
+                                    #@tag.Tag?.Name
+                                </span>
+                            }
+                        </div>
+                    </div>
+                }
+            </article>
+            
+            <div class="mt-4 text-center text-muted small">
+                <i class="bi bi-clock me-1"></i> Last updated at @entry.UpdatedAt.ToString("h:mm tt") • @entry.WordCount words
+            </div>
+        }
+    </div>
+</div>
+
+<style>
+    .entry-view-card {
+        background: white;
+        padding: 4rem 5rem;
+        border-radius: 24px;
+        min-height: 60vh;
+    }
+
+    @@media (max-width: 768px) {
+        .entry-view-card {
+            padding: 2rem;
+        }
+    }
+
+    .entry-meta {
+        font-family: 'Inter', sans-serif;
+        font-size: 0.9rem;
+        letter-spacing: 0.02em;
+    }
+
+    .mood-badge {
+        padding: 0.5rem 1.25rem;
+        border-radius: 50px;
+        font-weight: 600;
+        font-size: 0.95rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .mood-badge.primary {
+        background-color: var(--primary-bg, #f5f3ff);
+        color: var(--primary, #6366f1);
+        border: 1px solid var(--primary-border, #e0e7ff);
+    }
+
+    .mood-badge.secondary {
+        background-color: #f9fafb;
+        color: #4b5563;
+        border: 1px solid #e5e7eb;
+    }
+
+    .entry-content-body {
+        font-family: 'Georgia', serif;
+        font-size: 1.25rem;
+        line-height: 1.8;
+        color: #1f2937;
+    }
+
+    .entry-content-body p {
+        margin-bottom: 1.5rem;
+    }
+
+    .entry-content-body h1, .entry-content-body h2, .entry-content-body h3 {
+        font-family: 'Inter', sans-serif;
+        font-weight: 700;
+        margin-top: 2rem;
+        margin-bottom: 1rem;
+    }
+
+    /* Quill basic styling overrides */
+    .entry-content-body ul, .entry-content-body ol {
+        margin-bottom: 1.5rem;
+    }
+</style>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private JournalEntry? entry;
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthService.CurrentUser == null || AuthService.IsEntriesLocked)
+        {
+            Nav.NavigateTo($"/unlock?returnUrl={Uri.EscapeDataString(Nav.Uri)}");
+            return;
+        }
+
+        try
+        {
+            isLoading = true;
+            entry = await JournalService.GetEntryAsync(Id, AuthService.CurrentUser.Id);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void GoBack()
+    {
+        if (Nav.Uri.Contains("returnUrl"))
+        {
+             // Try to handle back? Or just go to entries
+        }
+        Nav.NavigateTo("/entries");
+    }
+
+    private void GoToEdit()
+    {
+        if (entry != null)
+        {
+            Nav.NavigateTo($"/entry/edit/{entry.Id}");
+        }
+    }
+
+    private string GetMoodIcon(string name)
+    {
+        return name switch
+        {
+            "Happy" => "😊",
+            "Excited" => "🤩",
+            "Relaxed" => "😌",
+            "Calm" => "☁️",
+            "Thoughtful" => "🤔",
+            "Sad" => "🌧️",
+            "Angry" => "😠",
+            "Stressed" => "😰",
+            "Energetic" => "⚡",
+            _ => "😐"
+        };
+    }
+}

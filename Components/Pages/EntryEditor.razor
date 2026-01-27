@@ -154,6 +154,13 @@
                 var entry = await JournalService.GetEntryAsync(Id.Value, AuthService.CurrentUser.Id);
                 if (entry != null)
                 {
+                    // If entry is not from today, redirect to View page
+                    if (entry.EntryDate != DateOnly.FromDateTime(DateTime.Now))
+                    {
+                        Nav.NavigateTo($"/entry/view/{entry.Id}");
+                        return;
+                    }
+
                     model = entry;
                     selectedPrimaryMood = entry.Moods?.FirstOrDefault(m => m.Type == MoodType.Primary)?.MoodId ?? 0;
                     selectedSecondaryMoods = entry.Moods?.Where(m => m.Type == MoodType.Secondary).Select(m => m.MoodId).ToList() ?? new List<int>();

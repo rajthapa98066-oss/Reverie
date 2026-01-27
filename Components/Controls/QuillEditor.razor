@@ -6,6 +6,7 @@
 @code {
     [Parameter] public string Placeholder { get; set; } = "Compose an epic...";
     [Parameter] public string Content { get; set; } = "";
+    [Parameter] public bool ReadOnly { get; set; } = false;
 
     private ElementReference editorElement;
     private bool isInitialized = false;
@@ -16,7 +17,7 @@
         {
             try 
             {
-                await JSRuntime.InvokeVoidAsync("QuillFunctions.createQuill", editorElement, Placeholder);
+                await JSRuntime.InvokeVoidAsync("QuillFunctions.createQuill", editorElement, Placeholder, ReadOnly);
                 if (!string.IsNullOrEmpty(Content))
                 {
                     await JSRuntime.InvokeVoidAsync("QuillFunctions.loadQuillContent", editorElement, Content);

@@ -92,9 +92,9 @@
                         </p>
                     </div>
 
-                    <div class="mt-auto">
-                        <button class="btn btn-primary-custom w-100 mb-2" @onclick="() => OpenEntry(selectedEntry.Id)">
-                            <i class="bi bi-pencil-square me-2"></i> View & Edit Full Entry
+                    <div class="mt-auto pt-3 border-top">
+                        <button class="btn btn-primary-custom w-100 mb-2" @onclick="() => ViewEntry(selectedEntry.Id)">
+                            <i class="bi bi-book me-2"></i> View Journal Entry
                         </button>
                     </div>
                 </div>
@@ -214,6 +214,29 @@
         position: -webkit-sticky;
         position: sticky;
         top: 2rem;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .btn-primary-custom {
+        background-color: var(--primary);
+        color: white;
+        border: none;
+        padding: 0.75rem 1.5rem;
+        border-radius: 12px;
+        font-weight: 600;
+        transition: all 0.2s ease;
+    }
+
+    .btn-primary-custom:hover {
+        background-color: var(--primary-dark, #4f46e5);
+        color: white;
+        transform: translateY(-2px);
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+
+    .btn-primary-custom:active {
+        transform: translateY(0);
     }
 </style>
 
@@ -270,9 +293,9 @@
         selectedDate = date;
     }
 
-    private void OpenEntry(int entryId)
+    private void ViewEntry(int entryId)
     {
-        Nav.NavigateTo($"/entry/edit/{entryId}");
+        Nav.NavigateTo($"/entry/view/{entryId}");
     }
 
     private void CreateEntry()
