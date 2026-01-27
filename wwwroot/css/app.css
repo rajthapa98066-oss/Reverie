@@ -36,7 +36,18 @@ body {
     overflow-x: hidden;
 }
 
-h1, h2, h3, h4, h5, h6, p, span, div, a, label, li {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+span,
+div,
+a,
+label,
+li {
     color: var(--text-main);
 }
 
@@ -45,7 +56,8 @@ h1, h2, h3, h4, h5, h6, p, span, div, a, label, li {
 }
 
 [data-bs-theme="dark"] .bg-light {
-    background-color: #1e293b !important; /* Dark card bg */
+    background-color: #1e293b !important;
+    /* Dark card bg */
     border-color: #334155 !important;
 }
 
@@ -404,4 +416,26 @@ h1, h2, h3, h4, h5, h6, p, span, div, a, label, li {
 .chip-btn.chip-sm.active {
     background-color: var(--primary);
     color: white;
+}
+
+/* Blazor Error UI - Hidden by default, shown only on errors */
+#blazor-error-ui {
+    background: #ffebe9;
+    color: #e91e63;
+    bottom: 0;
+    box-shadow: 0 -1px 5px rgba(0, 0, 0, 0.2);
+    padding: 0.6rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 1000;
+    display: none;
+    /* Hidden by default */
+}
+
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    right: 0.75rem;
+    top: 0.5rem;
+    font-size: 1.2rem;
 }

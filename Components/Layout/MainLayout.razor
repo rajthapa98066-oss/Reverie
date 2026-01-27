@@ -34,9 +34,7 @@
 
         <div class="sidebar-footer">
             <div class="d-flex flex-column gap-2">
-                <button class="nav-item-custom border-0 bg-transparent w-100 text-start" @onclick="ToggleTheme">
-                    <i class="bi @(isDark ? "bi-moon-stars" : "bi-sun")"></i> @(isDark ? "Dark Mode" : "Light Mode")
-                </button>
+
                  <button class="nav-item-custom border-0 bg-transparent w-100 text-start text-danger" @onclick="LockEntries">
                     <i class="bi bi-lock"></i> Lock Entries
                 </button>
@@ -58,7 +56,7 @@
 
 @code {
     private bool _isSidebarOpen = false;
-    private bool isDark = false;
+
 
     protected override async Task OnInitializedAsync()
     {
@@ -66,12 +64,7 @@
         await AuthService.InitializeAsync();
     }
 
-    private async Task ToggleTheme()
-    {
-        isDark = !isDark;
-        var theme = isDark ? "dark" : "light";
-        await JSRuntime.InvokeVoidAsync("setTheme", theme);
-    }
+
 
     private void LockEntries()
     {

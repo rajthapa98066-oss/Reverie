@@ -174,17 +174,20 @@
             
             if (!paged.Items.Any())
             {
-                await Application.Current!.Windows[0].Page!.DisplayAlert("Info", "No entries found in this date range.", "OK");
+                await JSRuntime.InvokeVoidAsync("alert", "No entries found in this date range.");
                 return;
             }
 
             var pdfBytes = ExportService.GeneratePdf(paged.Items, exportFrom, exportTo);
             
-            // Save to cache
+            // Save to Downloads
             string fileName = $"Reverie_Export_{DateTime.Now:yyyyMMdd_HHmmss}.pdf";
-            string filePath = Path.Combine(FileSystem.CacheDirectory, fileName);
+            string downloadsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            string filePath = Path.Combine(downloadsPath, fileName);
             
             await File.WriteAllBytesAsync(filePath, pdfBytes);
+
+            await JSRuntime.InvokeVoidAsync("alert", $"Export saved to: {downloadsPath}");
             
             // Open file
             await Launcher.Default.OpenAsync(new OpenFileRequest
@@ -195,7 +198,7 @@
         }
         catch (Exception ex)
         {
-             await Application.Current!.Windows[0].Page!.DisplayAlert("Error", "Export failed: " + ex.Message, "OK");
+             await JSRuntime.InvokeVoidAsync("alert", "Export failed: " + ex.Message);
         }
         finally
         {
